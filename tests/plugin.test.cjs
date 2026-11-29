@@ -340,3 +340,44 @@ test("installed pairing remains available when Figma client storage cannot be re
  await send(f,{type:"start",mode:"restore"});
  assert.ok(f.messages.some(m=>m.type==="target"));
 });
+
+test("removing a previous card during async image decode does not break layout placement", async () => {
+  const f = await setup();
+  await send(f, { type: "start", mode: "new" });
+  const first = await send(f, {
+    type: "import",
+    job: {
+      id: "request-first",
+      sequence: 1,
+      title: "First",
+      width: 400,
+      height: 200,
+      mime: "image/png",
+      bytes: [1],
+    },
+  });
+  assert.equal(first.ok, true);
+  const firstCard = f.nodes.get(first.nodeId);
+  f.figma.createImage = () => ({
+    hash: "second",
+    getSizeAsync: async () => {
+      firstCard.remove();
+      return { width: 400, height: 200 };
+    },
+  });
+  const second = await send(f, {
+    type: "import",
+    job: {
+      id: "request-second",
+      sequence: 2,
+      title: "Second",
+      width: 400,
+      height: 200,
+      mime: "image/png",
+      bytes: [1],
+    },
+  });
+  assert.equal(second.ok, true);
+  const secondCard = f.nodes.get(second.nodeId);
+  assert.deepEqual([secondCard.x, secondCard.y], [24, 24]);
+});

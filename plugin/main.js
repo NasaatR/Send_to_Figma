@@ -34,17 +34,15 @@
   }
   function ordered(f) {
     return managed(f)
-      .slice()
-      .sort((a, b) => {
+      .map((node) => {
+        let sequence = 0;
         try {
-          return (
-            JSON.parse(a.getPluginData(K.meta)).sequence -
-            JSON.parse(b.getPluginData(K.meta)).sequence
-          );
-        } catch {
-          return 0;
-        }
-      });
+          sequence = JSON.parse(node.getPluginData(K.meta)).sequence || 0;
+        } catch {}
+        return { node, sequence };
+      })
+      .sort((a, b) => a.sequence - b.sequence)
+      .map((entry) => entry.node);
   }
   function targetInfo() {
     return frame && !frame.removed
@@ -217,7 +215,10 @@
     unlocked(destination);
     if (size.width !== job.width || size.height !== job.height)
       throw Error("Размер изображения не соответствует данным");
-    const positions = cards.map((n) => ({
+    const currentCards = managed(destination),
+      existing = currentCards.find((n) => n.getPluginData(K.job) === job.id);
+    if (existing) return existing.id;
+    const positions = currentCards.map((n) => ({
       x: n.x,
       y: n.y,
       width: n.width,

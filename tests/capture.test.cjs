@@ -81,3 +81,41 @@ test("a native error never becomes a successful queue acknowledgement", async ()
   p.message({ requestId: p.sent.requestId, ok: false, error: "Диск заполнен" });
   await assert.rejects(result, /Диск заполнен/);
 });
+test("native postMessage failure drops the broken port and stale disconnect never rejects newer calls", async () => {
+  const { create } = require("../extension/native-client.js");
+  const ports = [];
+  const client = create({
+    runtime: {
+      lastError: null,
+      connectNative() {
+        const idx = ports.length;
+        const p = {
+          disconnected: false,
+          onMessage: { addListener: (f) => (p.message = f) },
+          onDisconnect: { addListener: (f) => (p.disconnectCb = f) },
+          postMessage(m) {
+            if (idx === 0) throw Error("Attempting to use a disconnected port");
+            p.sent = m;
+          },
+          disconnect() {
+            p.disconnected = true;
+          },
+        };
+        ports.push(p);
+        return p;
+      },
+    },
+  });
+  await assert.rejects(client.call("status", {}), /помощник|Setup\.exe/i);
+  assert.equal(ports[0].disconnected, true);
+  const second = client.call("status", {});
+  assert.equal(ports.length, 2);
+  // Late disconnect on the old port must not reject the new port's pending call.
+  ports[0].disconnectCb();
+  ports[1].message({
+    requestId: ports[1].sent.requestId,
+    ok: true,
+    data: { pending: 1 },
+  });
+  assert.deepEqual(await second, { pending: 1 });
+});

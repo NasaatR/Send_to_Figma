@@ -107,7 +107,9 @@
             showPreview(id, data);
           } else previews.delete(id);
         })
-        .catch(() => {})
+        .catch(() => {
+          previews.delete(id);
+        })
         .finally(() => {
           previewActive--;
           pumpPreviews();
@@ -412,8 +414,10 @@
     toast(ok ? "Диагностика скопирована" : "Нажмите Ctrl+C, чтобы скопировать диагностику");
   };
   $("refresh").onclick = refresh;
-  $("pause-queue").onclick = () =>
+  $("pause-queue").onclick = () => {
+    if (!lastStatus) return;
     action("pause", { paused: !lastStatus.paused });
+  };
   $("destination").onchange = () =>
     action("destination", { targetId: $("destination").value });
   document.querySelectorAll("[data-filter]").forEach(
@@ -434,10 +438,15 @@
       renderList();
     }
   };
-  $("retry-failed").onclick = () =>
-    action("batch", { operation: "retry", ids: Q.retryIDs(lastStatus.jobs) });
+  $("retry-failed").onclick = () => {
+    if (!lastStatus) return;
+    const ids = Q.retryIDs(lastStatus.jobs);
+    if (ids.length) action("batch", { operation: "retry", ids });
+  };
   $("cancel-waiting").onclick = async () => {
+    if (!lastStatus) return;
     const ids = Q.cancelIDs(lastStatus.jobs);
+    if (!ids.length) return;
     if (
       await confirm(
         "Отменить ожидающие?",

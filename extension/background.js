@@ -142,6 +142,7 @@ async function fetchBytes(url) {
     if (!r.ok) throw Error("Источник недоступен: HTTP " + r.status);
     if (Number(r.headers.get("content-length")) > LIMIT)
       throw Error("Изображение больше 20 МБ");
+    if (!r.body) throw Error("Пустой ответ источника");
     const reader = r.body.getReader(),
       parts = [];
     let size = 0;
@@ -233,36 +234,41 @@ async function sendImage(info, tab, explicitArea = false) {
   try {
     const preparation = reservationTail.then(async () => {
       if (!tab?.id) throw Error("Не удалось определить вкладку");
-      let stored = (await chrome.storage.session.get("context-" + tab.id))[
-        "context-" + tab.id
-      ];
-      let target =
-        stored && stored.frameId === (info.frameId || 0) ? stored.target : null;
-      if (!target)
-        try {
-          const reply = await pageMessage(tab.id, info.frameId || 0, {
-            type: "get-context",
-          });
-          target = reply?.target;
-        } catch {}
-      if (info.srcUrl) {
-        target = {
-          ...(target || {}),
-          source: info.srcUrl,
-          title: target?.title || tab.title || "Изображение",
-          pageUrl: info.pageUrl || tab.url,
-        };
-      }
-      target = target || {
-        title: tab.title || "Область экрана",
-        pageUrl: tab.url,
-      };
-      if (explicitArea)
+      let target;
+      if (explicitArea) {
         target = {
           title: tab.title || "Область экрана",
           pageUrl: tab.url,
           source: "",
         };
+      } else {
+        let stored = (await chrome.storage.session.get("context-" + tab.id))[
+          "context-" + tab.id
+        ];
+        target =
+          stored && stored.frameId === (info.frameId || 0)
+            ? stored.target
+            : null;
+        if (!target)
+          try {
+            const reply = await pageMessage(tab.id, info.frameId || 0, {
+              type: "get-context",
+            });
+            target = reply?.target;
+          } catch {}
+        if (info.srcUrl) {
+          target = {
+            ...(target || {}),
+            source: info.srcUrl,
+            title: target?.title || tab.title || "Изображение",
+            pageUrl: info.pageUrl || tab.url,
+          };
+        }
+        target = target || {
+          title: tab.title || "Область экрана",
+          pageUrl: tab.url,
+        };
+      }
       const reservation = await native.call("reserve", {
         id,
         title: target.title,
@@ -374,6 +380,9 @@ chrome.runtime.onStartup.addListener(() => {
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === MENU) sendImage(info, tab).catch(() => {});
+});
+chrome.tabs?.onRemoved?.addListener((tabId) => {
+  chrome.storage.session?.remove?.("context-" + tabId)?.catch?.(() => {});
 });
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "queue-status")

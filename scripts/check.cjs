@@ -4,7 +4,7 @@ const fs = require("node:fs"),
   crypto = require("node:crypto");
 const root = path.resolve(__dirname, "..");
 let count = 0;
-for (const dir of ["extension", "plugin", "scripts"])
+for (const dir of ["extension", "plugin", "shared", "scripts"])
   for (const f of fs.readdirSync(path.join(root, dir))) {
     if (!/\.(js|cjs)$/.test(f)) continue;
     const r = cp.spawnSync(

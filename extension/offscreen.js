@@ -63,7 +63,7 @@
     if (!bytes.length || bytes.length > 20 * 1024 * 1024)
       throw Error("Изображение пустое или больше 20 МБ");
     const recognized = mime(bytes),
-      hint = String(m.mime || "").split(";")[0];
+      hint = String(m.mime || "").split(";")[0].trim().toLowerCase();
     let decodeMime = recognized || hint || "application/octet-stream";
     // Preserve local paint/style resources; unsupported external rendering falls back to an explicit screenshot.
     if (
@@ -132,6 +132,7 @@
     const decoded = await image(new Blob([bytes], { type: decodeMime }));
     let width = decoded.naturalWidth,
       height = decoded.naturalHeight;
+    if (!width || !height) throw Error("Некорректный размер изображения");
     if (width * height > 80 * 1024 * 1024)
       throw Error("Изображение слишком большое для безопасного декодирования");
     let source = { x: 0, y: 0, width, height };

@@ -75,10 +75,7 @@
     return btoa(out);
   }
   async function pageFetch(url) {
-    if (
-      typeof url !== "string" ||
-      !["http:", "https:", "blob:", "data:"].some((p) => url.startsWith(p))
-    )
+    if (typeof url !== "string" || !/^(?:https?|blob|data):/i.test(url))
       throw Error("Источник не поддерживается");
     const controller = new AbortController(),
       timer = setTimeout(() => controller.abort(), 15000);
@@ -90,6 +87,7 @@
       if (!r.ok) throw Error("Источник недоступен");
       const length = Number(r.headers.get("content-length"));
       if (length > 20 * 1024 * 1024) throw Error("Изображение больше 20 МБ");
+      if (!r.body) throw Error("Пустой ответ источника");
       const reader = r.body.getReader(),
         parts = [];
       let size = 0;
@@ -193,6 +191,11 @@
           return;
         }
         finish(rect);
+      };
+      veil.onpointercancel = () => {
+        start = null;
+        rect = null;
+        box.style.display = "none";
       };
     });
   }

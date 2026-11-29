@@ -247,27 +247,30 @@
           delete copy.data;
           send({ type: "import", job: copy });
         } catch (ex) {
-          ws.send(
-            JSON.stringify({
-              type: "ack",
-              id: m.job && m.job.id,
-              ok: false,
-              error: ex.message,
-            }),
-          );
+          if (ws.readyState === WebSocket.OPEN)
+            ws.send(
+              JSON.stringify({
+                type: "ack",
+                id: m.job && m.job.id,
+                ok: false,
+                error: ex.message,
+              }),
+            );
           error(ex.message);
         }
       }
     };
     ws.onerror = () => {
+      if (socket !== ws) return;
       phase = "helper-unavailable";
       record("socket.error");
       error("Нет связи с помощником. Откройте меню расширения в браузере. Подключение повторится автоматически.");
       $("connection-help").textContent = "Если Figma запросит доступ к локальной сети, разрешите его для приёмника.";
     };
     ws.onclose = (event) => {
+      if (socket !== ws) return;
       record("socket.close", "code=" + (event?.code || 0));
-      if (socket === ws) socket = null;
+      socket = null;
       if (!enabled) return;
       state("Связь прервалась");
       if (attempts >= 5) state("Ожидаем помощник — откройте расширение");
@@ -385,7 +388,15 @@
       clearTimeout(commandTimer);
       starting = false;
       phase = "host-error";
-      state(enabled ? "Приёмник подключён" : "Не удалось запустить приём");
+      const isOnline = enabled && socket?.readyState === WebSocket.OPEN;
+      state(
+        isOnline
+          ? "Приёмник подключён"
+          : enabled
+            ? "Ожидаем подключения"
+            : "Не удалось запустить приём",
+        isOnline,
+      );
       error(m.error);
     }
   };
@@ -413,8 +424,8 @@
     };
   });
   $("start").onclick = () => { if (!starting) enabled ? stop() : begin("restore"); };
-  $("new-collection").onclick = () => { stop(); begin("new"); };
-  $("selected-collection").onclick = () => { stop(); begin("selected"); };
+  $("new-collection").onclick = () => { if (starting || imports.size > 0) return; stop(); begin("new"); };
+  $("selected-collection").onclick = () => { if (starting || imports.size > 0) return; stop(); begin("selected"); };
   $("reveal").onclick = () => send({ type: "reveal" });
   $("change-pair").onclick = () => {
     stop();

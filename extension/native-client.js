@@ -20,8 +20,10 @@ var STFNative = (function () {
       current.onDisconnect.addListener(() => {
         const detail = api.runtime.lastError?.message || "";
         if (port === current) port = null;
-        for (const p of pending.values()) {
+        for (const [id, p] of pending) {
+          if (p.port !== current) continue;
           clearTimeout(p.timer);
+          pending.delete(id);
           p.reject(
             Error(
               "Нет связи с локальным помощником. Запустите Setup.exe и перезапустите браузер." +
@@ -29,7 +31,6 @@ var STFNative = (function () {
             ),
           );
         }
-        pending.clear();
       });
       return current;
     }
@@ -37,9 +38,9 @@ var STFNative = (function () {
       return new Promise((resolve, reject) => {
         const requestId =
           Date.now().toString(36) + "-" + (++counter).toString(36);
-        let timer;
+        let timer, p;
         try {
-          const p = connect();
+          p = connect();
           timer = setTimeout(() => {
             pending.delete(requestId);
             reject(
@@ -48,11 +49,17 @@ var STFNative = (function () {
               ),
             );
           }, timeout);
-          pending.set(requestId, { resolve, reject, timer });
+          pending.set(requestId, { resolve, reject, timer, port: p });
           p.postMessage({ requestId, type, data });
         } catch (e) {
           clearTimeout(timer);
           pending.delete(requestId);
+          if (p && port === p) {
+            port = null;
+            try {
+              p.disconnect?.();
+            } catch {}
+          }
           reject(
             Error(
               "Локальный помощник не установлен или недоступен. Запустите Setup.exe.",

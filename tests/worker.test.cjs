@@ -9,7 +9,8 @@ function worker() {
     notifications = [],
     listeners = {},
     jobs = new Map(),
-    local = {};
+    local = {},
+    removedSessionKeys = [];
   let seq = 0,
     gets = 0;
   const listener = (key) => ({ addListener: (f) => (listeners[key] = f) });
@@ -81,6 +82,7 @@ function worker() {
           return {};
         },
         set: async () => {},
+        remove: async (k) => removedSessionKeys.push(k),
       },
     },
     offscreen: { hasDocument: async () => true },
@@ -90,6 +92,7 @@ function worker() {
       setBadgeBackgroundColor: async () => {},
     },
     tabs: {
+      onRemoved: listener("tabRemoved"),
       sendMessage: async (tab, m) =>
         m.type === "get-context"
           ? { target: null }
@@ -134,7 +137,7 @@ function worker() {
     fs.readFileSync(path.join(__dirname, "../extension/background.js"), "utf8"),
     context,
   );
-  return { context, requests, notifications, listeners, jobs, local };
+  return { context, requests, notifications, listeners, jobs, local, removedSessionKeys };
 }
 test("slow target lookup must not let the next browser click reserve first", async () => {
   const w = worker(),
@@ -240,4 +243,10 @@ test("a burst shares one delivery status poll instead of one poll per image",asy
  await vm.runInContext('deliveryPolling',w.context);
  assert.equal(w.requests.filter(r=>r.type==="status").length,1);
  assert.equal(vm.runInContext('deliveryWatchers.size',w.context),0);
+});
+
+test("closing a tab clears its cached context target from session storage", () => {
+  const w = worker();
+  w.listeners.tabRemoved(42);
+  assert.deepEqual(w.removedSessionKeys, ["context-42"]);
 });
