@@ -58,6 +58,12 @@
       padding: 18px 20px;
     }
 
+    .card:hover,
+    .card:focus-within {
+      border-color: var(--line-strong);
+      box-shadow: var(--shadow-hover);
+    }
+
     p {
       margin: 8px 0;
     }
@@ -81,6 +87,13 @@
       font-size: 11px;
       font-weight: 650;
       font-variant-numeric: tabular-nums;
+    }
+
+    .card:hover .step-title::before,
+    .card:focus-within .step-title::before {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
     }
 
     .path-row {
@@ -119,6 +132,10 @@
       padding: 9px 12px;
       border-bottom: 1px solid var(--line);
       font-size: 12.5px;
+    }
+
+    .status-list > div:hover {
+      background: var(--hover);
     }
 
     .status-list > div:last-child {
@@ -192,6 +209,27 @@
       min-height: 120px;
       margin-top: 10px;
       font: 11px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .step-title::before,
+      .status-list > div,
+      .status-list strong,
+      .result {
+        transition:
+          background-color var(--dur-fast) var(--ease-out),
+          border-color var(--dur-fast) var(--ease-out),
+          color var(--dur-fast) var(--ease-out),
+          transform var(--dur-fast) var(--ease-out);
+      }
+
+      .status-list strong[data-state="loading"] {
+        animation: stf-pulse 1.4s ease-in-out infinite;
+      }
+
+      .result:not([hidden]) {
+        animation: stf-appear var(--dur-med) var(--ease-out);
+      }
     }
   </style>
 </head>

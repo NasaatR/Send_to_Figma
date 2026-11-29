@@ -55,6 +55,11 @@
       background: var(--surface);
     }
 
+    #manual-pair:hover,
+    #manual-pair:focus-within {
+      border-color: var(--line-strong);
+    }
+
     #manual-pair[open] summary {
       margin-bottom: 10px;
       color: var(--text);
@@ -124,6 +129,16 @@
       min-height: 24px;
       padding: 2px 7px;
       font-size: 11px;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      #manual-pair,
+      #layout-save-state {
+        transition:
+          border-color var(--dur-fast) var(--ease-out),
+          background-color var(--dur-fast) var(--ease-out),
+          color var(--dur-fast) var(--ease-out);
+      }
     }
   </style>
 </head>
