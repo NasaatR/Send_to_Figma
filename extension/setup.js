@@ -32,12 +32,18 @@
     const receiver = s.receivers.find((r) => r.targetId === s.targetId);
     $("helper-state").textContent = "Помощник подключён · " + s.version;
     $("helper-check").textContent = "Подключён";
+    $("helper-check").dataset.state = "ok";
     $("install-help").hidden = true;
     $("receiver-check").textContent = receiver
       ? s.paused
         ? "Подключена · очередь на паузе"
         : "Подключена"
       : "Ожидаем приёмник";
+    $("receiver-check").dataset.state = receiver
+      ? s.paused
+        ? "warn"
+        : "ok"
+      : "loading";
     $("target").textContent = receiver
       ? "Коллекция: " + receiver.label
       : s.targetId
@@ -51,20 +57,25 @@
       if (job?.status === "done") {
         $("test-result").textContent =
           "Готово! Figma подтвердила вставку тестового изображения.";
+        $("test-result").dataset.state = "ok";
         sending = false;
       } else if (["failed", "cancelled"].includes(job?.status)) {
         $("test-result").textContent = job.error || "Тест отменён";
+        $("test-result").dataset.state = "error";
         sending = false;
-      } else
+      } else {
         $("test-result").textContent = receiver
           ? "Ожидаем подтверждение вставки из Figma…"
           : "Тест в очереди. Запусти приёмник Figma.";
+        $("test-result").dataset.state = "loading";
+      }
       $("test-send").disabled = !receiver || sending || !!s.paused;
     }
   }
   async function refresh() {
     if (loading) return;
     loading = true;
+    $("refresh").setAttribute("aria-busy", "true");
     try {
       const s = await rpc("status");
       render(s);
@@ -82,11 +93,14 @@
       connectionError = true;
       $("helper-state").textContent = "Помощник пока не подключён";
       $("helper-check").textContent = "Нет связи";
+      $("helper-check").dataset.state = "error";
       $("receiver-check").textContent = "Не проверена";
+      $("receiver-check").dataset.state = "loading";
       $("install-help").hidden = false;
       $("test-send").disabled = $("copy-pairing").disabled = true;
       notice(e.message);
     } finally {
+      $("refresh").removeAttribute("aria-busy");
       loading = false;
     }
   }

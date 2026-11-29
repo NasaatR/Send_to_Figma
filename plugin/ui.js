@@ -62,7 +62,23 @@
   }
   function state(text, online = false) {
     $("connection-text").textContent = text;
-    $("connection").classList.toggle("online", online);
+    const conn = $("connection");
+    conn.classList.toggle("online", online);
+    conn.classList.toggle(
+      "paused",
+      !online && !!helperStatus?.paused && enabled && socket?.readyState === WebSocket.OPEN,
+    );
+    conn.classList.toggle(
+      "loading",
+      !online && (!!starting || phase === "connecting" || phase === "initializing"),
+    );
+    conn.classList.toggle(
+      "error",
+      !online &&
+        ["socket-blocked", "host-timeout", "host-unavailable", "helper-unavailable"].includes(
+          phase,
+        ),
+    );
     $("start").textContent = starting ? "Подключаем…" : enabled ? "Остановить приём" : "Начать приём";
     $("start").disabled = !!starting || !hostReady;
     $("new-collection").disabled = !!starting || !hostReady || imports.size > 0;
@@ -107,11 +123,13 @@
   }
   function preview() {
     const l = readLayout(),
-      p = $("grid-preview");
-    $("layout-save-state").textContent =
-      JSON.stringify(l) === JSON.stringify(settings.layout)
-        ? "Настройки сохранены"
-        : "Изменения применятся после сохранения";
+      p = $("grid-preview"),
+      dirty = JSON.stringify(l) !== JSON.stringify(settings.layout),
+      saveState = $("layout-save-state");
+    saveState.textContent = dirty
+      ? "Изменения применятся после сохранения"
+      : "Настройки сохранены";
+    saveState.dataset.dirty = String(dirty);
     $("layout-preset").value =
       Object.keys(presets).find((k) =>
         Object.entries(presets[k]).every(([key, value]) => l[key] === value),
@@ -410,14 +428,19 @@
       });
     };
     b.onkeydown = (e) => {
-      if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+      if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
         e.preventDefault();
         const tabs = [...document.querySelectorAll("[data-tab]")],
           i = tabs.indexOf(b),
           next =
-            tabs[
-              (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length
-            ];
+            e.key === "Home"
+              ? tabs[0]
+              : e.key === "End"
+                ? tabs[tabs.length - 1]
+                : tabs[
+                    (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) %
+                      tabs.length
+                  ];
         next.click();
         next.focus();
       }

@@ -291,8 +291,10 @@
       }
       select.value = s.targetId || options[0].targetId;
     }
-    $("receiver-status").classList.toggle("online", connected && !s.paused);
-    $("receiver-status").classList.toggle("paused", !!s.paused);
+    const receiverStatus = $("receiver-status");
+    receiverStatus.classList.remove("loading", "error");
+    receiverStatus.classList.toggle("online", connected && !s.paused);
+    receiverStatus.classList.toggle("paused", !!s.paused);
     $("receiver-text").textContent = s.paused
       ? "Очередь на паузе"
       : connected
@@ -322,6 +324,7 @@
   async function refresh() {
     if (refreshing) return refreshing;
     const current = revision;
+    $("refresh").setAttribute("aria-busy", "true");
     refreshing = (async () => {
       try {
         const s = await rpc("status");
@@ -338,11 +341,13 @@
         error(e.message);
         $("copy-pairing").disabled = true;
         $("receiver-text").textContent = "Помощник недоступен";
-        $("receiver-status").classList.remove("online");
+        $("receiver-status").classList.remove("online", "paused", "loading");
+        $("receiver-status").classList.add("error");
         $("connect-action").hidden = false;
         $("jobs").classList.add("job-list-stale");
         updateDisabled();
       } finally {
+        $("refresh").removeAttribute("aria-busy");
         refreshing = null;
       }
     })();
@@ -475,13 +480,17 @@
       });
     };
     b.onkeydown = (e) => {
-      if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+      if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
         e.preventDefault();
-        const other = [...document.querySelectorAll("[data-tab]")].find(
-          (t) => t !== b,
-        );
-        other.click();
-        other.focus();
+        const tabs = [...document.querySelectorAll("[data-tab]")];
+        const next =
+          e.key === "Home"
+            ? tabs[0]
+            : e.key === "End"
+              ? tabs[tabs.length - 1]
+              : tabs.find((t) => t !== b);
+        next.click();
+        next.focus();
       }
     };
   });

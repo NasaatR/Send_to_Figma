@@ -1,8 +1,275 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Подключение · Send to Figma</title><link rel="stylesheet" href="ui.css"><style>body{max-width:680px;margin:40px auto;padding:0 20px}h1{font-size:24px;margin:0}h2{font-size:15px;margin:0 0 8px}main{padding:20px 0;display:grid;gap:14px}.card{padding:18px}p{margin:8px 0}.steps{counter-reset:step}.step-title:before{counter-increment:step;content:counter(step) ' · ';color:var(--muted)}.path{font-size:12px}.status-list{display:grid;gap:8px;margin-top:12px}.status-list div{display:flex;justify-content:space-between;gap:12px}.result{padding:12px;border:1px solid var(--line);border-radius:8px}footer{padding-bottom:30px}.row{flex-wrap:wrap}.row button{flex:1}code{font-size:12px}button{min-height:34px}</style></head><body>
-<header class="header"><span class="logo" aria-hidden="true">↗</span><div><h1>Send to Figma</h1><p class="muted">Подключи один раз — отправляй правой кнопкой.</p></div></header>
-<main class="steps"><div id="notice" class="notice error" role="alert" hidden></div>
-<section class="card"><h2 class="step-title">Помощник на компьютере</h2><p id="helper-state" role="status">Проверяем подключение…</p><div id="install-help" hidden><p>Распакуй весь архив и запусти <b>Setup.exe</b>. Затем нажми «Проверить».</p></div><button id="refresh" class="small">Проверить подключение</button></section>
-<section class="card"><h2 class="step-title">Приёмник в Figma Desktop</h2><p>Открой нужный файл в приложении Figma. ПКМ по холсту → <b>Plugins → Development → Import plugin from manifest…</b></p><label for="plugin-path">Этот путь вставь в поле имени файла:</label><input class="path" id="plugin-path" readonly placeholder="Путь появится после подключения помощника"><div class="row" style="margin-top:8px"><button id="copy-plugin" disabled>Скопировать путь</button></div><p class="muted">Запусти <b>Send to Figma · Receiver</b>. Он подключится автоматически — код копировать не нужно.</p><p class="tiny muted">При следующих запусках достаточно открыть этот плагин. Приём начнётся автоматически.</p><details><summary class="tiny muted">Ручное подключение</summary><p class="tiny muted">Только если плагин импортирован из распакованного архива вместо установленной папки.</p><button id="copy-pairing" disabled>Скопировать код подключения</button></details></section>
-<section class="card"><h2 class="step-title">Пробная отправка</h2><div class="status-list"><div><span>Браузер</span><strong>Подключён</strong></div><div><span>Помощник</span><strong id="helper-check">Проверяем…</strong></div><div><span>Figma</span><strong id="receiver-check">Ожидаем приёмник</strong></div></div><p id="target" class="tiny muted"></p><button id="test-send" class="primary wide" disabled>Отправить тестовое изображение</button><p id="test-result" class="result" role="status" hidden></p><p class="tiny muted">Тест добавит одну карточку в выбранную коллекцию. После проверки её можно удалить в Figma.</p></section>
-<section class="card"><h2>Готово к работе</h2><p><b>ПКМ по изображению → Отправить в Figma.</b> Картинки добавляются в коллекцию по порядку. Если исходник недоступен, выдели область для снимка экрана.</p><p class="muted">Оставляй приёмник Figma запущенным. Если он закрыт, готовые изображения останутся в локальной очереди.</p><button id="copy-report" class="small">Скопировать диагностику</button><p class="tiny muted">Версии, состояния и последние ошибки. Код подключения и адреса изображений скрыты.</p><textarea id="report-fallback" readonly hidden aria-label="Отчёт для копирования"></textarea></section>
-</main><footer class="footer"><span>Made by Nasaat</span><span class="spacer"></span><span>__VERSION__</span></footer><div id="toast" class="toast" role="status" hidden></div><script src="diagnostics.js"></script><script src="setup.js"></script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Подключение · Send to Figma</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    body {
+      max-width: 680px;
+      margin: 32px auto;
+      padding: 0 20px;
+    }
+
+    .header {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      gap: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: var(--radius);
+    }
+
+    .header .logo svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      margin: 0 0 2px;
+    }
+
+    h2 {
+      font-size: 14px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    main {
+      padding: 18px 0;
+      display: grid;
+      gap: 14px;
+    }
+
+    .card {
+      padding: 18px 20px;
+    }
+
+    p {
+      margin: 8px 0;
+    }
+
+    .steps {
+      counter-reset: step;
+    }
+
+    .step-title::before {
+      counter-increment: step;
+      content: counter(step);
+      width: 22px;
+      height: 22px;
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--hover);
+      border: 1px solid var(--line-strong);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .path-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+      margin-top: 6px;
+    }
+
+    .path-row .path {
+      flex: 1;
+      font: 12px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace;
+      background: var(--surface-subtle);
+    }
+
+    .path-row button {
+      flex: none;
+      white-space: nowrap;
+    }
+
+    .status-list {
+      display: grid;
+      gap: 0;
+      margin: 12px 0;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: var(--surface-subtle);
+      overflow: hidden;
+    }
+
+    .status-list > div {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--line);
+      font-size: 12.5px;
+    }
+
+    .status-list > div:last-child {
+      border-bottom: 0;
+    }
+
+    .status-list strong {
+      font-weight: 600;
+    }
+
+    .status-list strong[data-state="ok"] {
+      color: var(--good);
+    }
+
+    .status-list strong[data-state="warn"] {
+      color: var(--warn);
+    }
+
+    .status-list strong[data-state="error"] {
+      color: var(--bad);
+    }
+
+    .status-list strong[data-state="loading"] {
+      color: var(--muted);
+    }
+
+    .result {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: var(--surface-subtle);
+      font-size: 12.5px;
+      margin-top: 10px;
+    }
+
+    .result[data-state="ok"] {
+      border-color: var(--good-border);
+      background: var(--good-bg);
+      color: var(--good);
+    }
+
+    .result[data-state="error"] {
+      border-color: var(--bad-border);
+      background: var(--bad-bg);
+      color: var(--bad);
+    }
+
+    details {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+    }
+
+    details[open] summary {
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+
+    .footer {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px 18px;
+      margin-bottom: 24px;
+    }
+
+    button {
+      min-height: 34px;
+    }
+
+    #report-fallback {
+      min-height: 120px;
+      margin-top: 10px;
+      font: 11px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="4"/>
+        <circle cx="9" cy="9" r="1.5"/>
+        <path d="m4 17 5-5 4 4 3-3 4 4"/>
+      </svg>
+    </span>
+    <div>
+      <h1>Send to Figma</h1>
+      <p class="muted" style="margin:0">Подключи один раз — отправляй правой кнопкой.</p>
+    </div>
+  </header>
+
+  <main class="steps">
+    <div id="notice" class="notice error" role="alert" hidden></div>
+
+    <section class="card">
+      <h2 class="step-title">Помощник на компьютере</h2>
+      <p id="helper-state" role="status">Проверяем подключение…</p>
+      <div id="install-help" class="notice" hidden>
+        <p style="margin:0">Распакуй весь архив и запусти <b>Setup.exe</b>. Затем нажми «Проверить подключение».</p>
+      </div>
+      <button id="refresh" type="button" class="small" style="margin-top:8px">Проверить подключение</button>
+    </section>
+
+    <section class="card">
+      <h2 class="step-title">Приёмник в Figma Desktop</h2>
+      <p>Открой нужный файл в приложении Figma. ПКМ по холсту → <b>Plugins → Development → Import plugin from manifest…</b></p>
+      <label for="plugin-path">Этот путь вставь в поле имени файла:</label>
+      <div class="path-row">
+        <input class="path" id="plugin-path" readonly placeholder="Путь появится после подключения помощника">
+        <button id="copy-plugin" type="button" disabled>Скопировать путь</button>
+      </div>
+      <p class="muted">Запусти <b>Send to Figma · Receiver</b>. Он подключится автоматически — код копировать не нужно.</p>
+      <p class="tiny muted">При следующих запусках достаточно открыть этот плагин. Приём начнётся автоматически.</p>
+      <details>
+        <summary class="tiny muted">Ручное подключение</summary>
+        <p class="tiny muted">Только если плагин импортирован из распакованного архива вместо установленной папки.</p>
+        <button id="copy-pairing" type="button" class="small" disabled>Скопировать код подключения</button>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2 class="step-title">Пробная отправка</h2>
+      <div class="status-list">
+        <div><span>Браузер</span><strong data-state="ok">Подключён</strong></div>
+        <div><span>Помощник</span><strong id="helper-check" data-state="loading">Проверяем…</strong></div>
+        <div><span>Figma</span><strong id="receiver-check" data-state="loading">Ожидаем приёмник</strong></div>
+      </div>
+      <p id="target" class="tiny muted"></p>
+      <button id="test-send" type="button" class="primary wide" disabled>Отправить тестовое изображение</button>
+      <p id="test-result" class="result" role="status" hidden></p>
+      <p class="tiny muted" style="margin-bottom:0">Тест добавит одну карточку в выбранную коллекцию. После проверки её можно удалить в Figma.</p>
+    </section>
+
+    <section class="card">
+      <h2>Готово к работе</h2>
+      <p><b>ПКМ по изображению → Отправить в Figma.</b> Картинки добавляются в коллекцию по порядку. Если исходник недоступен, выдели область для снимка экрана.</p>
+      <p class="muted">Оставляй приёмник Figma запущенным. Если он закрыт, готовые изображения останутся в локальной очереди.</p>
+      <button id="copy-report" type="button" class="small" style="margin-top:4px">Скопировать диагностику</button>
+      <p class="tiny muted" style="margin-bottom:0">Версии, состояния и последние ошибки. Код подключения и адреса изображений скрыты.</p>
+      <textarea id="report-fallback" readonly hidden aria-label="Отчёт для копирования"></textarea>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Made by Nasaat</span>
+    <span class="spacer"></span>
+    <span>__VERSION__</span>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="diagnostics.js"></script>
+  <script src="setup.js"></script>
+</body>
+</html>

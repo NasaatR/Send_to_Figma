@@ -11,19 +11,47 @@
     if (feedbackHost) feedbackHost.remove();
     if (!message) return;
     const host = document.createElement("div");
-    host.style.cssText = "position:fixed;bottom:20px;right:20px;z-index:2147483647;max-width:min(380px,calc(100vw - 40px));pointer-events:none";
+    host.style.cssText =
+      "position:fixed;bottom:20px;right:20px;z-index:2147483647;max-width:min(380px,calc(100vw - 40px));pointer-events:none";
     host.setAttribute("data-stf-feedback", "");
-    const shadow = host.attachShadow({mode:"closed"});
+    const shadow = host.attachShadow({ mode: "closed" });
+    const dotColor =
+      kind === "error" ? "#ff8e84" : kind === "done" ? "#5fd39e" : "#739dff";
+    const borderColor =
+      kind === "error"
+        ? "rgba(255,142,132,.48)"
+        : kind === "done"
+          ? "rgba(95,211,158,.46)"
+          : "rgba(255,255,255,.16)";
+    const style = document.createElement("style");
+    style.textContent =
+      ":host{all:initial}.toast{display:flex;align-items:center;gap:9px;font:500 13px/1.45 Inter,'Segoe UI',system-ui,-apple-system,sans-serif;padding:11px 15px;border-radius:10px;border:1px solid " +
+      borderColor +
+      ";background:rgba(22,22,26,.94);color:#f2f2f5;box-shadow:0 12px 32px rgba(0,0,0,.38);backdrop-filter:blur(10px);overflow-wrap:anywhere;animation:stf-in .16s ease-out}.dot{width:7px;height:7px;flex:none;border-radius:50%;background:" +
+      dotColor +
+      ";box-shadow:0 0 0 3px " +
+      dotColor +
+      "30}@keyframes stf-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){.toast{animation:none}}";
     const box = document.createElement("div");
+    box.className = "toast";
     box.setAttribute("role", "status");
-    box.style.cssText = "font:13px/1.45 Segoe UI,Arial,sans-serif;padding:12px 16px;border-radius:10px;border:1px solid #ffffff30;background:#242427;color:#fff;box-shadow:0 8px 28px #0003;overflow-wrap:anywhere";
-    if (kind === "error") box.style.borderColor = "#e87f76";
-    if (kind === "done") box.style.borderColor = "#72bd94";
-    box.textContent = "Send to Figma · " + String(message).slice(0,350);
-    shadow.append(box);
+    box.setAttribute("aria-live", kind === "error" ? "assertive" : "polite");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.setAttribute("aria-hidden", "true");
+    const text = document.createElement("span");
+    text.textContent = "Send to Figma · " + String(message).slice(0, 350);
+    box.append(dot, text);
+    shadow.append(style, box);
     document.documentElement.append(host);
     feedbackHost = host;
-    feedbackTimer = setTimeout(() => { host.remove(); if (feedbackHost === host) feedbackHost = null; }, kind === "error" ? 9000 : 5000);
+    feedbackTimer = setTimeout(
+      () => {
+        host.remove();
+        if (feedbackHost === host) feedbackHost = null;
+      },
+      kind === "error" ? 9000 : 5000,
+    );
   }
   function context(event) {
     const path = event.composedPath();
@@ -123,7 +151,7 @@
       host.style.cssText = "position:fixed;inset:0;z-index:2147483647;";
       const shadow = host.attachShadow({ mode: "closed" });
       shadow.innerHTML =
-        '<style>:host{all:initial}.veil{position:absolute;inset:0;cursor:crosshair;background:rgba(0,0,0,.13);touch-action:none}.hint{position:absolute;top:18px;left:50%;transform:translateX(-50%);font:13px/1.4 Segoe UI,Arial,sans-serif;color:white;background:#202023;border:1px solid #ffffff35;border-radius:12px;padding:10px 15px;pointer-events:none}.box{position:absolute;display:none;border:2px solid white;box-shadow:0 0 0 1px #202023;background:transparent;pointer-events:none}</style><div class="veil"><div class="hint">Выделите область для Figma · Esc — отмена</div><div class="box"></div></div>';
+        '<style>:host{all:initial}.veil{position:absolute;inset:0;cursor:crosshair;background:rgba(0,0,0,.16);touch-action:none}.veil.dragging{background:transparent}.hint{position:absolute;top:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;font:500 13px/1.4 Inter,"Segoe UI",system-ui,-apple-system,sans-serif;color:#f2f2f5;background:rgba(22,22,26,.92);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:9px 14px;box-shadow:0 12px 32px rgba(0,0,0,.38);backdrop-filter:blur(10px);pointer-events:none;white-space:nowrap}.hint kbd{font:600 11px/1 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:3px 6px;border-radius:5px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);color:#fff}.box{position:absolute;display:none;border:2px solid #fff;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.55),0 0 0 9999px rgba(0,0,0,.22);background:transparent;pointer-events:none}.box::after{content:attr(data-size);position:absolute;right:0;bottom:calc(100% + 6px);padding:2px 7px;border-radius:6px;background:rgba(22,22,26,.92);border:1px solid rgba(255,255,255,.18);color:#f2f2f5;font:600 11px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}</style><div class="veil"><div class="hint">Выделите область для Figma · <kbd>Esc</kbd> отмена</div><div class="box" data-size=""></div></div>';
       document.documentElement.append(host);
       const veil = shadow.querySelector(".veil"),
         box = shadow.querySelector(".box");
@@ -170,6 +198,7 @@
         if (e.button !== 0) return;
         e.preventDefault();
         start = { x: e.clientX, y: e.clientY };
+        veil.classList.add("dragging");
         veil.setPointerCapture(e.pointerId);
       };
       veil.onpointermove = (e) => {
@@ -180,6 +209,7 @@
           width: Math.abs(start.x - e.clientX),
           height: Math.abs(start.y - e.clientY),
         };
+        box.dataset.size = Math.round(rect.width) + " × " + Math.round(rect.height);
         box.style.cssText = `display:block;left:${rect.x}px;top:${rect.y}px;width:${rect.width}px;height:${rect.height}px`;
       };
       veil.onpointerup = (e) => {
@@ -187,6 +217,7 @@
         e.preventDefault();
         if (!rect || rect.width < 3 || rect.height < 3) {
           start = null;
+          veil.classList.remove("dragging");
           box.style.display = "none";
           return;
         }
@@ -195,6 +226,7 @@
       veil.onpointercancel = () => {
         start = null;
         rect = null;
+        veil.classList.remove("dragging");
         box.style.display = "none";
       };
     });
