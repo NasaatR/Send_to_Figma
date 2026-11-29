@@ -598,7 +598,7 @@
         setInvalid("Введите корректное число");
         return;
       }
-      const rounded = Math.round(parsed);
+      const rounded = Math.round(parsed) + 0;
       if (rounded < domainMin || (domainMax != null && rounded > domainMax)) {
         setInvalid(
           domainMax != null
@@ -626,13 +626,13 @@
       if (
         raw === "" ||
         !Number.isFinite(parsed) ||
-        Math.round(parsed) < domainMin ||
-        (domainMax != null && Math.round(parsed) > domainMax)
+        Math.round(parsed) + 0 < domainMin ||
+        (domainMax != null && Math.round(parsed) + 0 > domainMax)
       ) {
         applyValue(currentVal, { syncNumber: true, shrinkRail: true });
         return;
       }
-      const rounded = Math.round(parsed);
+      const rounded = Math.round(parsed) + 0;
       applyValue(rounded, { syncNumber: true, shrinkRail: true });
       if (debounceTimer) {
         clearTimeout(debounceTimer);
@@ -645,6 +645,11 @@
       if (e.key === "Enter") {
         e.preventDefault();
         numberEl.blur();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelTimers();
+        applyValue(currentVal, { syncNumber: true, shrinkRail: true });
       }
     });
 
@@ -683,6 +688,7 @@
     const doc = swatchEl.ownerDocument;
     const win = doc.defaultView;
     let currentValue = getDefault();
+    let committedValue = currentValue;
     let format = "hex";
     let popoverEl = null;
     let outsideHandler = null;
@@ -719,6 +725,7 @@
     }
 
     function commitColor(val, opts = {}) {
+      committedValue = val;
       updateUI(val, opts.syncInput !== false);
       if (onPreview) onPreview(val, opts);
       if (onCommit) onCommit(val, opts);
@@ -956,7 +963,7 @@
       doc.addEventListener("keydown", keyHandler, true);
       doc.addEventListener("scroll", repositionHandler, true);
       win?.addEventListener("resize", repositionHandler);
-      pop.querySelector("button")?.focus();
+      (pop.querySelector('[tabindex="0"]') || pop.querySelector("button"))?.focus();
     }
 
     swatchEl.setAttribute("aria-haspopup", "dialog");
@@ -983,7 +990,11 @@
     inputEl.addEventListener("change", () => {
       const parsed = parseColor(inputEl.value, allowAuto);
       if (!parsed) {
-        updateUI(currentValue, true);
+        const prev = currentValue;
+        updateUI(committedValue, true);
+        if (onPreview && prev !== committedValue) {
+          onPreview(committedValue, { source: "text", revert: true });
+        }
         return;
       }
       const detected = detectColorFormat(inputEl.value);
@@ -995,8 +1006,8 @@
       if (e.key === "Escape" && !popoverEl) {
         e.preventDefault();
         e.stopPropagation();
-        updateUI(currentValue, true);
-        if (onPreview) onPreview(currentValue, { source: "text", revert: true });
+        updateUI(committedValue, true);
+        if (onPreview) onPreview(committedValue, { source: "text", revert: true });
       } else if (e.key === "Enter") {
         e.preventDefault();
         inputEl.dispatchEvent(new (win?.Event || Event)("change"));
@@ -1013,7 +1024,10 @@
 
     return {
       getValue: () => currentValue,
-      setValue: (v) => updateUI(v, true),
+      setValue: (v) => {
+        committedValue = v;
+        updateUI(v, true);
+      },
       getFormat: () => format,
       close: () => closePopover(false),
       refreshDefaultState: () => updateUI(currentValue, false),

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1
+
+- **Overlay-piercing image capture & instant `Alt` snap (`content.js`):** Right-click context capture and `Alt+Click` element snapping now pierce transparent sibling click-overlays and layered CSS backgrounds (`document.elementsFromPoint`) commonly used on visual galleries while ignoring interactive buttons/inputs, and holding/releasing `Alt` updates the snap outline immediately even while the cursor is stationary.
+- **Settings & focus edge-case fixes:** Normalized `-0` to `+0`, added `Escape` revert on numeric slider inputs, preserved `committedValue` across uncommitted color preview edits so `Escape`/invalid blur cleanly restores the last saved color, focused the active `[tabindex="0"]` format radio when reopening color popovers, kept Figma receiver's appearance save badge clean across unrelated host errors, and immediately refreshed middle-truncated queue titles on appearance reset.
+
 ## 1.5.0
 
 - **Figma Receiver Compact HUD Mode (`figma.ui.resize` + `Alt+M`):** Collapse the Figma receiver into a sleek `340×120 px` monochrome floating strip showing live connection state, target collection name, added/queued counts, Start/Stop, Reveal, and Quick Reflow—leaving your canvas unobstructed while persisting your view preference and auto-expanding cleanly if an error or setup prompt requires attention.

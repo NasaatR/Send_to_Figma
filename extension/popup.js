@@ -645,6 +645,7 @@
     sysNotifySwitch.setChecked(p.systemNotifications);
     S.applyAppearance(document, a, p);
     updateDefaultsBadge();
+    renderList();
   }
   function refreshResetButtons() {
     for (const key of Object.keys(sliders)) sliders[key].refreshDefaultState();

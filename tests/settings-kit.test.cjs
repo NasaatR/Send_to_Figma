@@ -169,6 +169,76 @@ test("segmented radiogroup keeps keyboard tabIndex on custom empty state and sli
     d.getElementById("r").value = "456";
     d.getElementById("r").dispatchEvent(new dom.window.Event("input"));
     assert.ok(previews > prevBefore);
+
+    // Numeric Escape reverts invalid entry without leaving aria-invalid="true"
+    const numEl = d.getElementById("n");
+    numEl.value = "99999";
+    numEl.dispatchEvent(new dom.window.Event("input"));
+    assert.equal(numEl.getAttribute("aria-invalid"), "true");
+    numEl.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    assert.equal(numEl.value, "456");
+    assert.equal(numEl.getAttribute("aria-invalid"), "false");
+
+    // -0 normalizes strictly to +0
+    const r0 = dom.window.document.createElement("input");
+    r0.type = "range";
+    const n0 = dom.window.document.createElement("input");
+    n0.type = "number";
+    d.body.append(r0, n0);
+    const zeroSlider = S.bindSliderPair({
+      rangeEl: r0,
+      numberEl: n0,
+      railMin: 0,
+      railMax: 32,
+      step: 1,
+      domainMin: 0,
+      domainMax: 32,
+      getDefault: () => 8,
+    });
+    n0.value = "-0";
+    n0.dispatchEvent(new dom.window.Event("input"));
+    assert.equal(Object.is(zeroSlider.getValue(), 0), true);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("color control Escape reverts uncommitted valid preview and popover focuses active format radio", () => {
+  const { JSDOM } = require("jsdom");
+  const dom = new JSDOM(`
+    <button id="sw" type="button"><span class="swatch-fill"></span></button>
+    <input id="inp" type="text">
+    <button id="rst" type="button"></button>
+  `);
+  const d = dom.window.document;
+  try {
+    const reverted = [];
+    const col = S.bindColorControl({
+      swatchEl: d.getElementById("sw"),
+      inputEl: d.getElementById("inp"),
+      resetEl: d.getElementById("rst"),
+      allowAuto: true,
+      getDefault: () => "#3b6de8",
+      onPreview: (v, meta) => { if (meta?.revert) reverted.push(v); },
+    });
+    const inp = d.getElementById("inp");
+    inp.value = "#ff0000";
+    inp.dispatchEvent(new dom.window.Event("input"));
+    assert.equal(col.getValue(), "#ff0000");
+    // Pressing Escape before commit must revert to committed #3b6de8
+    inp.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    assert.equal(col.getValue(), "#3b6de8");
+    assert.equal(inp.value, "#3b6de8");
+    assert.equal(reverted.at(-1), "#3b6de8");
+
+    // Switch to RGB format via text commit, open popover -> active RGB radio gets focus
+    inp.value = "rgb(21, 127, 80)";
+    inp.dispatchEvent(new dom.window.Event("input"));
+    inp.dispatchEvent(new dom.window.Event("change"));
+    assert.equal(col.getFormat(), "rgb");
+    d.getElementById("sw").click();
+    assert.equal(d.activeElement.dataset.value, "rgb");
+    col.close();
   } finally {
     dom.window.close();
   }

@@ -53,6 +53,48 @@
       kind === "error" ? 9000 : 5000,
     );
   }
+  function extractBgUrl(bg) {
+    if (!bg || bg === "none") return "";
+    const m = bg.match(/url\(\s*["']?([^"')]+)["']?\s*\)/i);
+    return m ? m[1] : "";
+  }
+  function isVisibleVisual(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) return false;
+    const st = getComputedStyle(el);
+    return st.visibility !== "hidden" && st.opacity !== "0";
+  }
+  function findVisualInStack(nodes) {
+    let bgMatch = null;
+    for (const n of nodes) {
+      if (
+        !(n instanceof Element) ||
+        n.hasAttribute("data-stf-feedback") ||
+        n.hasAttribute("data-stf-area")
+      )
+        continue;
+      if (n instanceof HTMLImageElement && (n.currentSrc || n.src) && isVisibleVisual(n)) {
+        return {
+          el: n,
+          source: n.currentSrc || n.src,
+          title: n.alt || n.getAttribute("aria-label") || "",
+          kind: "image",
+        };
+      }
+      if (!bgMatch && n !== document.documentElement && n !== document.body) {
+        const url = extractBgUrl(getComputedStyle(n).backgroundImage);
+        if (url && isVisibleVisual(n)) {
+          bgMatch = {
+            el: n,
+            source: url,
+            title: n.getAttribute("aria-label") || "",
+            kind: "background",
+          };
+        }
+      }
+    }
+    return bgMatch;
+  }
   function context(event) {
     const path = event.composedPath();
     let el =
@@ -64,7 +106,7 @@
       kind = "area";
     if (el instanceof HTMLImageElement) {
       source = el.currentSrc || el.src;
-      title = el.alt;
+      title = el.alt || el.getAttribute("aria-label") || "";
       kind = "image";
     } else {
       for (
@@ -72,13 +114,32 @@
         candidate && depth < 5;
         candidate = candidate.parentElement, depth++
       ) {
-        const bg = getComputedStyle(candidate).backgroundImage;
-        const m = bg.match(/^url\(["']?(.*?)["']?\)$/);
-        if (m) {
+        const url = extractBgUrl(getComputedStyle(candidate).backgroundImage);
+        if (url) {
           el = candidate;
-          source = m[1];
+          source = url;
+          title = candidate.getAttribute("aria-label") || "";
           kind = "background";
           break;
+        }
+      }
+      if (
+        !source &&
+        !["INPUT", "TEXTAREA", "SELECT", "BUTTON", "OPTION", "VIDEO"].includes(
+          el.tagName,
+        ) &&
+        Number.isFinite(event.clientX) &&
+        Number.isFinite(event.clientY) &&
+        typeof document.elementsFromPoint === "function"
+      ) {
+        const hit = findVisualInStack(
+          document.elementsFromPoint(event.clientX, event.clientY),
+        );
+        if (hit) {
+          el = hit.el;
+          source = hit.source;
+          title = hit.title;
+          kind = hit.kind;
         }
       }
     }
@@ -158,20 +219,31 @@
       let start = null,
         rect = null,
         snapRect = null,
+        lastPoint = null,
         moveRaf = 0,
+        moveScheduled = false,
         settled = false;
       const timeout = setTimeout(
         () => finish(null, Error("Выделение отменено по тайм-ауту")),
         60000,
       );
       function cancelMoveFrame() {
+        moveScheduled = false;
         if (moveRaf) {
           cancelAnimationFrame(moveRaf);
           moveRaf = 0;
         }
       }
+      function schedulePaint() {
+        if (moveScheduled) return;
+        moveScheduled = true;
+        moveRaf = requestAnimationFrame(() => {
+          moveScheduled = false;
+          moveRaf = 0;
+          paintBox();
+        });
+      }
       function paintBox() {
-        moveRaf = 0;
         const active = start ? rect : snapRect;
         if (!active) {
           box.style.display = "none";
@@ -185,21 +257,48 @@
         box.style.cssText = `display:block;left:${active.x}px;top:${active.y}px;width:${active.width}px;height:${active.height}px`;
       }
       function elementAt(x, y) {
-        if (typeof document.elementFromPoint !== "function") return null;
-        host.style.pointerEvents = "none";
-        const el = document.elementFromPoint(x, y);
-        host.style.pointerEvents = "";
-        if (!el || el === document.documentElement || el === document.body)
+        const hasStack = typeof document.elementsFromPoint === "function";
+        if (!hasStack && typeof document.elementFromPoint !== "function")
           return null;
-        const r = el.getBoundingClientRect();
-        if (r.width < 3 || r.height < 3) return null;
-        return { x: r.x, y: r.y, width: r.width, height: r.height };
+        host.style.pointerEvents = "none";
+        const stack = hasStack
+          ? document.elementsFromPoint(x, y)
+          : [document.elementFromPoint(x, y)].filter(Boolean);
+        host.style.pointerEvents = "";
+        let fallback = null;
+        for (const el of stack) {
+          if (
+            !(el instanceof Element) ||
+            el === host ||
+            el === document.documentElement ||
+            el === document.body ||
+            el.hasAttribute("data-stf-feedback") ||
+            el.hasAttribute("data-stf-area")
+          )
+            continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 3 || r.height < 3) continue;
+          const isMedia =
+            ["IMG", "CANVAS", "SVG", "VIDEO", "PICTURE"].includes(el.tagName) ||
+            !!extractBgUrl(getComputedStyle(el).backgroundImage);
+          if (isMedia && r.width >= 8 && r.height >= 8) {
+            const st = getComputedStyle(el);
+            if (st.visibility !== "hidden" && st.opacity !== "0") {
+              return { x: r.x, y: r.y, width: r.width, height: r.height };
+            }
+          }
+          if (!fallback) {
+            fallback = { x: r.x, y: r.y, width: r.width, height: r.height };
+          }
+        }
+        return fallback;
       }
       function cleanup() {
         cancelMoveFrame();
         clearTimeout(timeout);
         host.remove();
         document.removeEventListener("keydown", key, true);
+        document.removeEventListener("keyup", keyUp, true);
         selectionCleanup = null;
       }
       function finish(value, err) {
@@ -224,15 +323,26 @@
           e.preventDefault();
           e.stopImmediatePropagation();
           finish(null, Error("Выделение отменено"));
+        } else if (e.key === "Alt" && !start && lastPoint) {
+          snapRect = elementAt(lastPoint.x, lastPoint.y);
+          schedulePaint();
+        }
+      }
+      function keyUp(e) {
+        if (e.key === "Alt" && !start && snapRect) {
+          snapRect = null;
+          schedulePaint();
         }
       }
       document.addEventListener("keydown", key, true);
+      document.addEventListener("keyup", keyUp, true);
       selectionCleanup = () => finish(null, Error("Выделение отменено"));
       veil.onpointerdown = (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
+        lastPoint = { x: e.clientX, y: e.clientY };
         if (e.altKey) {
-          const snapped = elementAt(e.clientX, e.clientY);
+          const snapped = elementAt(e.clientX, e.clientY) || snapRect;
           if (snapped) {
             finish(snapped);
             return;
@@ -244,9 +354,10 @@
         veil.setPointerCapture(e.pointerId);
       };
       veil.onpointermove = (e) => {
+        lastPoint = { x: e.clientX, y: e.clientY };
         if (!start) {
           snapRect = e.altKey ? elementAt(e.clientX, e.clientY) : null;
-          if (!moveRaf) moveRaf = requestAnimationFrame(paintBox);
+          schedulePaint();
           return;
         }
         rect = {
@@ -255,7 +366,7 @@
           width: Math.abs(start.x - e.clientX),
           height: Math.abs(start.y - e.clientY),
         };
-        if (!moveRaf) moveRaf = requestAnimationFrame(paintBox);
+        schedulePaint();
       };
       veil.onpointerup = (e) => {
         if (!start) return;

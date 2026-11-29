@@ -848,7 +848,9 @@
       clearTimeout(commandTimer);
       starting = false;
       phase = "host-error";
-      setAppearanceSaveState("error", "Ошибка");
+      if ($("appearance-save-state")?.dataset.state === "saving") {
+        setAppearanceSaveState("error", "Ошибка");
+      }
       const isOnline = enabled && socket?.readyState === WebSocket.OPEN;
       state(
         isOnline
@@ -1183,6 +1185,9 @@
     pendingToast = promote
       ? "Настройки импортированы и сохранены как стандарт"
       : "Настройки применены";
+    if (parsed.sections.appearance) {
+      setAppearanceSaveState("saving", "Сохранение…");
+    }
     $("import-dialog").close?.();
     persist(payload);
   };

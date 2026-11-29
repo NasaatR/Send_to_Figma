@@ -319,6 +319,12 @@ const server = http.createServer((req, res) => {
     // Off-step exact integer input must stay valid (not :invalid red border)
     await page.locator("#popupWidth").fill("390");
     assert.equal(await page.evaluate(() => document.getElementById("popupWidth").checkValidity()), true);
+    // Invalid numeric entry reverts cleanly on Escape
+    await page.locator("#popupWidth").fill("99999");
+    assert.equal(await page.locator("#popupWidth").getAttribute("aria-invalid"), "true");
+    await page.locator("#popupWidth").press("Escape");
+    assert.equal(await page.locator("#popupWidth").inputValue(), "390");
+    assert.equal(await page.locator("#popupWidth").getAttribute("aria-invalid"), "false");
 
     // Import dialog pre-flight diff & 0/false application
     await page.locator("#open-import-settings").click();

@@ -4,13 +4,14 @@
 
 Send browser images directly into an ordered collection in Figma Desktop from the right-click menu or keyboard shortcut. Requires Windows 10/11 (x64 or ARM64), Chrome/Edge, and an editable Figma Design file — no Node.js, Python, Figma API token, or cloud relay needed for end users.
 
-[Download Windows preview](https://github.com/NasaatR/Send_to_Figma/releases/tag/v1.5.0) · [Source repository](https://github.com/NasaatR/Send_to_Figma) · [Verification scope](TESTING.md)
+[Download Windows preview](https://github.com/NasaatR/Send_to_Figma/releases/tag/v1.5.1) · [Source repository](https://github.com/NasaatR/Send_to_Figma) · [Verification scope](TESTING.md)
 
 ---
 
 ## Core Capabilities
 
 - **Ordered, crash-safe queue:** Click order is reserved before fetching (`2` concurrent fetch pipelines, `1` image decoder, up to `200` jobs / `256 MiB` total / `20 MiB` per file). Original PNG/JPEG/GIF bytes are preserved; WebP/AVIF/SVG are rasterized cleanly (`<= 4096 px`).
+- **Overlay-piercing image capture:** Right-click capture and `Alt+Click` element snapping resolve underlying `<img>` and layered CSS background targets through transparent click-shield overlays on visual boards (with instant live `Alt` preview even when stationary).
 - **Pinned destination safety:** New captures target the active collection; selecting other layers in Figma never diverts queued items. Failed insertions stay recoverable in place, and manual **Reflow** restores sequence order (`Ctrl+Z` undoable).
 - **Compact HUD Mode in Figma (`Alt+M`):** Collapse the Figma Receiver into a minimal `340×120 px` monochrome strip showing connection status, target name, live counters, Start/Stop, Reveal, and Quick Reflow—leaving the canvas clear and auto-expanding if an error needs attention.
 - **Strict neutral monochrome (`R=G=B`) UI:** Pure achromatic light and dark surfaces across extension popup, setup page, in-page Shadow DOM overlays, and Figma plugin UI, with color reserved strictly for status, focus, and optional user accent.
@@ -35,7 +36,7 @@ Send browser images directly into an ordered collection in Figma Desktop from th
 | Popup | `1` – `4` · `P` · `A` · `R` | Filter queue · Pause · Area capture · Refresh |
 | Popup list | `↑` / `↓` · `Enter` · `Del` | Select row · Retry failed · Cancel active job |
 | Figma plugin | `Alt + M` | Toggle Compact HUD strip / full panel |
-| Sliders | `Double-click thumb/track` | Reset parameter to active default |
+| Sliders & inputs | `Double-click slider` · `Esc` | Reset to active default · revert invalid number/color draft |
 
 ---
 
@@ -43,7 +44,7 @@ Send browser images directly into an ordered collection in Figma Desktop from th
 
 ### First-time setup
 
-1. Extract the complete **Send-to-Figma-1.5.0-Windows.zip** and run **Setup.exe** (per-user install, no administrator prompt).
+1. Extract the complete **Send-to-Figma-1.5.1-Windows.zip** and run **Setup.exe** (per-user install, no administrator prompt).
 2. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select `%LOCALAPPDATA%\SendToFigma\app\extension`.
 3. In **Figma Desktop**, open a file → **Plugins → Development → Import plugin from manifest…** → paste `%LOCALAPPDATA%\SendToFigma\app\figma-plugin\manifest.json`.
 4. Launch **Send to Figma · Receiver** (auto-paired by Setup) and click **Отправить тестовое изображение** on the connection guide page.

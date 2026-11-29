@@ -826,6 +826,11 @@ test("plugin compact HUD toggles cleanly, supports Alt+M, and auto-expands on er
     assert.equal(d.documentElement.dataset.compact, "false");
     assert.equal(d.getElementById("notice").hidden, false);
     assert.ok(d.querySelector("#notice .notice-hint"));
+    assert.equal(
+      d.getElementById("appearance-save-state").dataset.state,
+      "saved",
+      "unrelated host error must not corrupt appearance save badge",
+    );
   } finally {
     p.dom.window.close();
   }
@@ -891,6 +896,15 @@ test("popup power-user keyboard shortcuts, error hints, row actions, and dynamic
     d.getElementById("queue-tab").click();
     const wideTitle = d.querySelector("[data-id='job-ready'] .job-title").textContent;
     assert.ok(wideTitle.length > shortTitle.length);
+
+    // Resetting appearance returns popupWidth to 384 and immediately re-truncates job titles
+    d.getElementById("settings-tab").click();
+    d.getElementById("reset-appearance").click();
+    d.getElementById("queue-tab").click();
+    assert.equal(
+      d.querySelector("[data-id='job-ready'] .job-title").textContent,
+      shortTitle,
+    );
   } finally {
     p.dom.window.close();
   }
