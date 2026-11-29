@@ -9,35 +9,68 @@ let captureCount = 0;
 const captureWaiters = [];
 let diagnosticTail = Promise.resolve();
 function record(stage, message = "") {
-  diagnosticTail = diagnosticTail.then(async () => {
-    const stored = await chrome.storage.local.get("diagnostics");
-    const events = Array.isArray(stored.diagnostics) ? stored.diagnostics : [];
-    events.push(STFDiagnostics.event(stage, message));
-    await chrome.storage.local.set({ diagnostics: events.slice(-30) });
-  }).catch(() => {});
+  diagnosticTail = diagnosticTail
+    .then(async () => {
+      const stored = await chrome.storage.local.get("diagnostics");
+      const events = Array.isArray(stored.diagnostics) ? stored.diagnostics : [];
+      events.push(STFDiagnostics.event(stage, message));
+      await chrome.storage.local.set({ diagnostics: events.slice(-30) });
+    })
+    .catch(() => {});
   return diagnosticTail;
 }
+async function getPrefs() {
+  try {
+    const stored = await chrome.storage.local.get("preferences");
+    const p = stored?.preferences || {};
+    return {
+      pageFeedback:
+        typeof p.pageFeedback === "boolean" ? p.pageFeedback : true,
+      systemNotifications:
+        typeof p.systemNotifications === "boolean"
+          ? p.systemNotifications
+          : true,
+    };
+  } catch {
+    return { pageFeedback: true, systemNotifications: true };
+  }
+}
 async function diagnostics() {
-  let status = null, helperError = "";
-  try { status = await native.call("status", {}, 10000); }
-  catch (e) { helperError = STFDiagnostics.clean(e.message); await record("helper.error", e.message); }
+  let status = null,
+    helperError = "";
+  try {
+    status = await native.call("status", {}, 10000);
+  } catch (e) {
+    helperError = STFDiagnostics.clean(e.message);
+    await record("helper.error", e.message);
+  }
   await diagnosticTail;
   let events = [];
-  try { events = (await chrome.storage.local.get("diagnostics")).diagnostics || []; } catch {}
+  try {
+    events = (await chrome.storage.local.get("diagnostics")).diagnostics || [];
+  } catch {}
   return { helper: STFDiagnostics.summary(status), helperError, events };
 }
 async function feedback(tab, message, kind = "waiting") {
   if (!tab?.id) return;
+  if (message && kind !== "error") {
+    const prefs = await getPrefs();
+    if (!prefs.pageFeedback) return;
+  }
   const data = { type: "capture-feedback", message, kind };
-  try { await pageMessage(tab.id, 0, data); }
-  catch {
-    try { await injectTop(tab.id); await pageMessage(tab.id, 0, data); } catch {}
+  try {
+    await pageMessage(tab.id, 0, data);
+  } catch {
+    try {
+      await injectTop(tab.id);
+      await pageMessage(tab.id, 0, data);
+    } catch {}
   }
 }
 const deliveryWatchers = new Map();
 let deliveryPolling = null;
 function settleDeliveries(status) {
-  const jobs = new Map((status.jobs || []).map(j => [j.id, j]));
+  const jobs = new Map((status.jobs || []).map((j) => [j.id, j]));
   for (const [id, watcher] of deliveryWatchers) {
     const job = jobs.get(id);
     if (job?.status === "done") {
@@ -46,27 +79,43 @@ function settleDeliveries(status) {
       deliveryWatchers.delete(id);
     } else if (["failed", "cancelled"].includes(job?.status)) {
       record("delivery." + job.status, job.error);
-      feedback(watcher.tab, job.status === "cancelled" ? "Отправка отменена" : "Не удалось вставить: " + job.error, job.status === "failed" ? "error" : "waiting");
+      feedback(
+        watcher.tab,
+        job.status === "cancelled"
+          ? "Отправка отменена"
+          : "Не удалось вставить: " + job.error,
+        job.status === "failed" ? "error" : "waiting",
+      );
       deliveryWatchers.delete(id);
     } else if (Date.now() >= watcher.deadline) deliveryWatchers.delete(id);
   }
 }
 function observeDelivery(id, tab, status) {
-  if (status.paused || !status.receivers?.some(r => r.targetId === status.targetId)) return;
-  deliveryWatchers.set(id, {tab, deadline:Date.now()+8000});
+  if (
+    status.paused ||
+    !status.receivers?.some((r) => r.targetId === status.targetId)
+  )
+    return;
+  deliveryWatchers.set(id, { tab, deadline: Date.now() + 8000 });
   settleDeliveries(status);
   if (!deliveryWatchers.size || deliveryPolling) return;
   // One shared bounded observer for a burst of captures; never poll once per image.
   deliveryPolling = (async () => {
     while (deliveryWatchers.size) {
-      await new Promise(resolve => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 500));
       try {
         const current = await native.call("status", {}, 10000);
         settleDeliveries(current);
         await badge(current);
-      } catch { deliveryWatchers.clear(); }
+      } catch {
+        deliveryWatchers.clear();
+      }
     }
-  })().catch(() => deliveryWatchers.clear()).finally(() => { deliveryPolling = null; });
+  })()
+    .catch(() => deliveryWatchers.clear())
+    .finally(() => {
+      deliveryPolling = null;
+    });
 }
 function captureLane() {
   return new Promise((resolve) => {
@@ -84,8 +133,12 @@ function captureLane() {
     else captureWaiters.push(enter);
   });
 }
-async function notify(title, message) {
+async function notify(title, message, force = false) {
   try {
+    if (!force) {
+      const prefs = await getPrefs();
+      if (!prefs.systemNotifications) return;
+    }
     await chrome.notifications.create({
       type: "basic",
       iconUrl: "icons/128.png",
@@ -96,12 +149,26 @@ async function notify(title, message) {
 }
 async function badge(status) {
   try {
-    const waiting = status.pending && !status.receivers?.some(r => r.targetId === status.targetId);
+    const waiting =
+      status.pending &&
+      !status.receivers?.some((r) => r.targetId === status.targetId);
     await chrome.action.setBadgeText({
-      text: status.failed ? "!" : status.pending ? String(Math.min(status.pending, 99)) : "",
+      text: status.failed
+        ? "!"
+        : status.pending
+          ? String(Math.min(status.pending, 99))
+          : "",
     });
-    await chrome.action.setBadgeBackgroundColor({ color: status.failed ? "#b83b36" : waiting ? "#986b24" : "#202023" });
-    await chrome.action.setTitle?.({ title: status.failed ? "Send to Figma · есть ошибки, откройте очередь" : waiting ? "Send to Figma · изображения ждут приёмник" : "Send to Figma" });
+    await chrome.action.setBadgeBackgroundColor({
+      color: status.failed ? "#b83b36" : waiting ? "#986b24" : "#202020",
+    });
+    await chrome.action.setTitle?.({
+      title: status.failed
+        ? "Send to Figma · есть ошибки, откройте очередь"
+        : waiting
+          ? "Send to Figma · изображения ждут приёмник"
+          : "Send to Figma",
+    });
   } catch {}
 }
 async function ensureOffscreen() {
@@ -324,8 +391,17 @@ async function sendImage(info, tab, explicitArea = false) {
       deliveryStatus = status;
       record("capture.saved");
       await badge(status);
-      const connected = status.receivers?.some(r => r.targetId === reservation.targetId);
-      await feedback(tab, status.paused ? "Сохранено · очередь на паузе" : connected ? "Отправляем в Figma · №" + reservation.sequence : "Сохранено в очереди · откройте приёмник в Figma");
+      const connected = status.receivers?.some(
+        (r) => r.targetId === reservation.targetId,
+      );
+      await feedback(
+        tab,
+        status.paused
+          ? "Сохранено · очередь на паузе"
+          : connected
+            ? "Отправляем в Figma · №" + reservation.sequence
+            : "Сохранено в очереди · откройте приёмник в Figma",
+      );
       const details =
         normalized.captureMode === "screen"
           ? " · снимок экрана"
@@ -343,7 +419,10 @@ async function sendImage(info, tab, explicitArea = false) {
   } catch (e) {
     record("capture.failed", e.message);
     await feedback(tab, "Не удалось отправить: " + e.message, "error");
-    try { await chrome.action.setBadgeText({ text: "!" }); await chrome.action.setBadgeBackgroundColor({ color: "#b83b36" }); } catch {}
+    try {
+      await chrome.action.setBadgeText({ text: "!" });
+      await chrome.action.setBadgeBackgroundColor({ color: "#b83b36" });
+    } catch {}
     if (reserved)
       try {
         await native.call("fail", { id, error: e.message }, 10000);
@@ -351,6 +430,7 @@ async function sendImage(info, tab, explicitArea = false) {
     await notify(
       "Не удалось отправить в Figma",
       e.message || "Повторите действие",
+      true,
     );
     throw e;
   }
@@ -380,6 +460,33 @@ chrome.runtime.onStartup.addListener(() => {
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === MENU) sendImage(info, tab).catch(() => {});
+});
+chrome.commands?.onCommand?.addListener((command) => {
+  if (command === "capture-area") {
+    chrome.tabs
+      .query({ active: true, currentWindow: true })
+      .then((tabs) => {
+        if (tabs[0]) return sendImage({}, tabs[0], true);
+      })
+      .catch(() => {});
+  } else if (command === "toggle-pause") {
+    native
+      .call("status", {}, 10000)
+      .then((s) => native.call("pause", { paused: !s.paused }, 10000))
+      .then(async (next) => {
+        await badge(next);
+        const tabs = await chrome.tabs.query({
+          active: true,
+          currentWindow: true,
+        });
+        if (tabs[0])
+          await feedback(
+            tabs[0],
+            next.paused ? "Очередь на паузе" : "Очередь возобновлена",
+          );
+      })
+      .catch(() => {});
+  }
 });
 chrome.tabs?.onRemoved?.addListener((tabId) => {
   chrome.storage.session?.remove?.("context-" + tabId)?.catch?.(() => {});
@@ -413,7 +520,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     sender.url === chrome.runtime.getURL("setup.html");
   if (!trusted) return;
   if (m.type === "diagnostics") {
-    diagnostics().then(data => reply({ ok: true, data }), e => reply({ ok: false, error: STFDiagnostics.clean(e.message) }));
+    diagnostics().then(
+      (data) => reply({ ok: true, data }),
+      (e) => reply({ ok: false, error: STFDiagnostics.clean(e.message) }),
+    );
     return true;
   }
   if (

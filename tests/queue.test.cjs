@@ -40,3 +40,11 @@ test("preview URLs are bounded and source actions reject executable schemes", ()
     "https://example.com/path",
   );
 });
+test("middleTruncate preserves prefix and filename extension on collisions", () => {
+  const a = Q.middleTruncate("001 · character_concept_lighting_pass_v04_final.png", 38);
+  const b = Q.middleTruncate("001 · character_concept_lighting_pass_v05_final.png", 38);
+  assert.ok(a.includes("…"));
+  assert.ok(a.endsWith("_v04_final.png"));
+  assert.notEqual(a, b);
+  assert.equal(Q.middleTruncate("Short title", 38), "Short title");
+});

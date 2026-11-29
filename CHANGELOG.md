@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0
+
+- **Strict neutral monochrome (`R=G=B`) UI across all surfaces:** Removed subtle slate/blue tint from light, dark, shadow-DOM feedback, area-capture veil, and installer `START-HERE.html` surfaces; synchronized `<meta name="color-scheme">` and dynamic CSS tokens.
+- **Control semantics & cohesive settings:** Replaced mismatched `<select>` dropdowns for Theme, Density, and Layout Presets with keyboard-accessible segmented radio groups (`role="radiogroup"`), added instant `role="switch"` toggles (`pageFeedback`, `systemNotifications`, `reduceMotion`), and added a 4th zero-radius `Board` layout preset (`Доска`).
+- **Sliders with unbounded exact numeric inputs & double-click reset:** Paired sliders with exact numeric inputs + units (`px`, `%`, `мс`, `кол.`) for layout (`columns`, `width`, `gap`, `padding`, `maxHeight`, `radius`, `captionSize`) and panel preferences (`uiScale`, `panelRadius`, `popupWidth`, `thumbSize`, `pollMs`). Double-clicking a slider thumb/track resets to the active default (preserving double-click text selection in numeric boxes and guarding against trailing `change`/autosave races), while numeric fields accept valid values beyond the rail sweet spot.
+- **Compact themed color pickers:** Added `accentColor` (extension & plugin appearance) and `captionColor` (Figma caption ink for light or dark canvases) with clickable swatches, editable `HEX`/`RGB`/`HSL` input, format switcher, preset chips, HSL sliders, and viewport-clamped `Escape`-dismissible popovers.
+- **One-click Copy, Paste/Import & Local Default Promotion:** Export/copy allowlisted `schemaVersion: 1` JSON snapshots (zero pairing tokens, paths, or private data), paste/import with live validation, promote settings to custom local defaults (`Сделать стандартом`), and restore factory defaults (`Заводские`).
+- **Workflow upgrades:** Added global MV3 shortcuts (`Alt+Shift+A` area capture, `Alt+Shift+P` pause toggle), `Alt`-click DOM element snap in area capture, `/` quick queue search, middle-truncation for long filenames preserving extensions, one-click error copy on failed jobs, and tab-switch scroll reset.
+- **CI modernization:** Upgraded GitHub Actions workflow steps to Node 24-compatible major versions.
+
 ## 1.3.1
 
 - Fix Windows updates when a browser, Figma or another process holds the installed app directory open. If the directory swap is denied, update individual files at stable paths after backing up all affected originals.

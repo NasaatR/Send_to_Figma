@@ -250,3 +250,20 @@ test("closing a tab clears its cached context target from session storage", () =
   w.listeners.tabRemoved(42);
   assert.deepEqual(w.removedSessionKeys, ["context-42"]);
 });
+
+test("preferences disable routine system notifications and page feedback when false while keeping failure alerts", async () => {
+  const w = worker();
+  w.local.preferences = { pageFeedback: false, systemNotifications: false };
+  const tabMessages = [];
+  w.context.chrome.tabs.sendMessage = async (tabId, m) => {
+    tabMessages.push(m);
+    if (m.type === "get-context") return { target: null };
+    return { ok: true };
+  };
+  await vm.runInContext(
+    'sendImage({srcUrl:"https://example.com/img.png",pageUrl:"https://example.com/"},{id:1,windowId:1,title:"img",url:"https://example.com/"})',
+    w.context,
+  );
+  assert.equal(w.notifications.length, 0);
+  assert.equal(tabMessages.filter((m) => m.type === "capture-feedback").length, 0);
+});

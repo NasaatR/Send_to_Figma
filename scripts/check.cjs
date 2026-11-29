@@ -81,6 +81,7 @@ if (fs.existsSync(release)) {
   for (const name of [
     "setup.html",
     "setup.js",
+    "settings-kit.js",
     "test-image.png",
     "popup.html",
   ]) {

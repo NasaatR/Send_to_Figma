@@ -35,6 +35,7 @@ const css = read("shared/ui.css"),
 copy("extension");
 copy("shared/icons.js", "extension/icons.js");
 copy("shared/diagnostics.js", "extension/diagnostics.js");
+copy("shared/settings-kit.js", "extension/settings-kit.js");
 fs.writeFileSync(path.join(out, "extension/ui.css"), css);
 for (const name of ["popup.html", "setup.html"]) {
   const p = path.join(out, "extension", name);
@@ -69,7 +70,9 @@ fs.writeFileSync(
   read("plugin/ui.html")
     .replace("/*__SHARED_CSS__*/", css)
     .replace("/*__DIAGNOSTICS_JS__*/", read("shared/diagnostics.js"))
+    .replace("/*__ICONS_JS__*/", read("shared/icons.js"))
     .replace("/*__CORE_JS__*/", core)
+    .replace("/*__SETTINGS_KIT_JS__*/", read("shared/settings-kit.js"))
     .replace("/*__UI_JS__*/", read("plugin/ui.js"))
     .replaceAll("__VERSION__", version),
 );
@@ -105,6 +108,10 @@ fs.writeFileSync(
     2,
   ) + "\n",
 );
+if (process.argv.includes("--assets-only")) {
+  console.log("Assets-only build complete:", out, "\nExtension ID:", extensionId);
+  process.exit(0);
+}
 function resource(dir, arch, description, filename) {
   const [Major, Minor, Patch] = version.split(".").map(Number),
     v = { Major, Minor, Patch, Build: 0 };

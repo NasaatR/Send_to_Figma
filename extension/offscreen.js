@@ -35,7 +35,7 @@
       canvas.height = Math.max(1, Math.round(source.height * scale));
       const ctx = canvas.getContext("2d");
       if (!ctx) return "";
-      ctx.fillStyle = "#f0f0f2";
+      ctx.fillStyle = "#f0f0f0";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(
         decoded,

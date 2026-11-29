@@ -27,7 +27,7 @@
     style.textContent =
       ":host{all:initial}.toast{display:flex;align-items:center;gap:9px;font:500 13px/1.45 Inter,'Segoe UI',system-ui,-apple-system,sans-serif;padding:11px 15px;border-radius:10px;border:1px solid " +
       borderColor +
-      ";background:rgba(22,22,26,.94);color:#f2f2f5;box-shadow:0 12px 32px rgba(0,0,0,.38);backdrop-filter:blur(10px);overflow-wrap:anywhere;animation:stf-in .18s cubic-bezier(.2,.8,.2,1)}.dot{width:7px;height:7px;flex:none;border-radius:50%;background:" +
+      ";background:rgba(20,20,20,.94);color:#f2f2f2;box-shadow:0 12px 32px rgba(0,0,0,.42);backdrop-filter:blur(10px);overflow-wrap:anywhere;animation:stf-in .18s cubic-bezier(.2,.8,.2,1)}.dot{width:7px;height:7px;flex:none;border-radius:50%;background:" +
       dotColor +
       ";box-shadow:0 0 0 3px " +
       dotColor +
@@ -151,12 +151,13 @@
       host.style.cssText = "position:fixed;inset:0;z-index:2147483647;";
       const shadow = host.attachShadow({ mode: "closed" });
       shadow.innerHTML =
-        '<style>:host{all:initial}.veil{position:absolute;inset:0;cursor:crosshair;background:rgba(0,0,0,.16);touch-action:none;transition:background-color .14s ease;animation:stf-veil-in .14s ease-out}.veil.dragging{background:transparent}.hint{position:absolute;top:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;font:500 13px/1.4 Inter,"Segoe UI",system-ui,-apple-system,sans-serif;color:#f2f2f5;background:rgba(22,22,26,.92);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:9px 14px;box-shadow:0 12px 32px rgba(0,0,0,.38);backdrop-filter:blur(10px);pointer-events:none;white-space:nowrap;transition:opacity .14s ease;animation:stf-hint-in .18s cubic-bezier(.2,.8,.2,1)}.veil.dragging .hint{opacity:.42}.hint kbd{font:600 11px/1 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:3px 6px;border-radius:5px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);color:#fff}.box{position:absolute;display:none;border:2px solid #fff;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.55),0 0 0 9999px rgba(0,0,0,.22);background:transparent;pointer-events:none}.box::after{content:attr(data-size);position:absolute;right:0;bottom:calc(100% + 6px);padding:2px 7px;border-radius:6px;background:rgba(22,22,26,.92);border:1px solid rgba(255,255,255,.18);color:#f2f2f5;font:600 11px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}@keyframes stf-veil-in{from{opacity:0}to{opacity:1}}@keyframes stf-hint-in{from{opacity:0;transform:translate(-50%,-6px) scale(.98)}to{opacity:1;transform:translate(-50%,0) scale(1)}}@media(prefers-reduced-motion:reduce){.veil,.hint{animation:none;transition:none}}</style><div class="veil"><div class="hint">Выделите область для Figma · <kbd>Esc</kbd> отмена</div><div class="box" data-size=""></div></div>';
+        '<style>:host{all:initial}.veil{position:absolute;inset:0;cursor:crosshair;background:rgba(0,0,0,.16);touch-action:none;transition:background-color .14s ease;animation:stf-veil-in .14s ease-out}.veil.dragging{background:transparent}.hint{position:absolute;top:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;font:500 13px/1.4 Inter,"Segoe UI",system-ui,-apple-system,sans-serif;color:#f2f2f2;background:rgba(20,20,20,.94);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:9px 14px;box-shadow:0 12px 32px rgba(0,0,0,.42);backdrop-filter:blur(10px);pointer-events:none;white-space:nowrap;transition:opacity .14s ease;animation:stf-hint-in .18s cubic-bezier(.2,.8,.2,1)}.veil.dragging .hint{opacity:.42}.hint kbd{font:600 11px/1 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:3px 6px;border-radius:5px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff}.box{position:absolute;display:none;border:2px solid #fff;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 0 9999px rgba(0,0,0,.22);background:transparent;pointer-events:none}.box::after{content:attr(data-size);position:absolute;right:0;bottom:calc(100% + 6px);padding:2px 7px;border-radius:6px;background:rgba(20,20,20,.94);border:1px solid rgba(255,255,255,.18);color:#f2f2f2;font:600 11px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}@keyframes stf-veil-in{from{opacity:0}to{opacity:1}}@keyframes stf-hint-in{from{opacity:0;transform:translate(-50%,-6px) scale(.98)}to{opacity:1;transform:translate(-50%,0) scale(1)}}@media(prefers-reduced-motion:reduce){.veil,.hint{animation:none;transition:none}}</style><div class="veil"><div class="hint">Выделите область · <kbd>Alt</kbd> элемент · <kbd>Esc</kbd> отмена</div><div class="box" data-size=""></div></div>';
       document.documentElement.append(host);
       const veil = shadow.querySelector(".veil"),
         box = shadow.querySelector(".box");
       let start = null,
         rect = null,
+        snapRect = null,
         moveRaf = 0,
         settled = false;
       const timeout = setTimeout(
@@ -171,9 +172,28 @@
       }
       function paintBox() {
         moveRaf = 0;
-        if (!start || !rect) return;
-        box.dataset.size = Math.round(rect.width) + " × " + Math.round(rect.height);
-        box.style.cssText = `display:block;left:${rect.x}px;top:${rect.y}px;width:${rect.width}px;height:${rect.height}px`;
+        const active = start ? rect : snapRect;
+        if (!active) {
+          box.style.display = "none";
+          return;
+        }
+        box.dataset.size =
+          (start ? "" : "Элемент · ") +
+          Math.round(active.width) +
+          " × " +
+          Math.round(active.height);
+        box.style.cssText = `display:block;left:${active.x}px;top:${active.y}px;width:${active.width}px;height:${active.height}px`;
+      }
+      function elementAt(x, y) {
+        if (typeof document.elementFromPoint !== "function") return null;
+        host.style.pointerEvents = "none";
+        const el = document.elementFromPoint(x, y);
+        host.style.pointerEvents = "";
+        if (!el || el === document.documentElement || el === document.body)
+          return null;
+        const r = el.getBoundingClientRect();
+        if (r.width < 3 || r.height < 3) return null;
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
       }
       function cleanup() {
         cancelMoveFrame();
@@ -211,12 +231,24 @@
       veil.onpointerdown = (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
+        if (e.altKey) {
+          const snapped = elementAt(e.clientX, e.clientY);
+          if (snapped) {
+            finish(snapped);
+            return;
+          }
+        }
+        snapRect = null;
         start = { x: e.clientX, y: e.clientY };
         veil.classList.add("dragging");
         veil.setPointerCapture(e.pointerId);
       };
       veil.onpointermove = (e) => {
-        if (!start) return;
+        if (!start) {
+          snapRect = e.altKey ? elementAt(e.clientX, e.clientY) : null;
+          if (!moveRaf) moveRaf = requestAnimationFrame(paintBox);
+          return;
+        }
         rect = {
           x: Math.min(start.x, e.clientX),
           y: Math.min(start.y, e.clientY),
@@ -241,6 +273,7 @@
         cancelMoveFrame();
         start = null;
         rect = null;
+        snapRect = null;
         veil.classList.remove("dragging");
         box.style.display = "none";
       };
@@ -251,7 +284,7 @@
     switch (m?.type) {
       case "capture-feedback":
         feedback(m.message, m.kind);
-        reply({ok:true});
+        reply({ ok: true });
         return;
       case "get-context":
         reply({ ok: true, target: last });

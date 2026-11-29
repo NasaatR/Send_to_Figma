@@ -57,3 +57,9 @@ Manual smoke after Setup: reload the extension, launch the receiver from the ins
 ## 1.3.1 Windows directory locks
 
 Platform-neutral tests cover in-place replacement, unchanged directory identity, preserved queue/config and unrelated files, rollback after registration failure and preflight failure before mutation. Windows-specific tests hold directory handles without FILE_SHARE_DELETE, prove the original app rename fails, and exercise successful fallback, registration rollback and an individually locked file. The Windows Setup.exe smoke holds app as a child process’s working directory, proves rename is denied, then installs the update and verifies the changed file and unchanged pairing identity. Read the exact release Actions result before claiming these target checks passed.
+
+## 1.4.0 UI, settings & control semantics
+
+Unit tests cover color parsing/format conversion (`HEX` / `RGB` / `HSL`), strict `0`/`false` preservation across snapshot export/import/reset, unbounded numeric inputs beyond slider rails, double-click slider reset race guards, middle-truncation of long titles, custom default promotion vs factory reset, preference toggles in the background worker, and plugin layout/appearance isolation.
+
+`npm run browser-check` additionally verifies in real headless Chromium (`384×600`, `340×520`, and `320px` WCAG reflow): strict `R=G=B` achromatic surface/text/border colors in light and dark themes, color popover bounds and `Escape` focus return, `uiScale` and `gap` double-click slider resets, unbounded numeric entry, and layout preset selection. Full Go cross-compilation, installer smoke (`Setup.exe`), and Go tests run in GitHub Actions CI.

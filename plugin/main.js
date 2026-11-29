@@ -12,6 +12,8 @@
     version: 1,
     layout: STFCore.normalizeLayout({}),
     appearance: STFCore.normalizeAppearance({}),
+    layoutDefaults: null,
+    appearanceDefaults: null,
     pairingToken: "",
   };
   let frame = null,
@@ -167,16 +169,22 @@
       await ensureCaptionFont();
       const text = oldText || figma.createText();
       if (!oldText) card.appendChild(text);
+      const captionSize = settings.layout.captionSize || 12;
       text.fontName = { family: "Inter", style: "Regular" };
-      text.fontSize = 12;
+      text.fontSize = captionSize;
       text.characters =
         String(job.sequence).padStart(3, "0") +
         " · " +
         String(job.title || "Изображение").slice(0, 70);
-      text.fills = [{ type: "SOLID", color: { r: 0.2, g: 0.2, b: 0.2 } }];
+      text.fills = [
+        {
+          type: "SOLID",
+          color: STFCore.hexToRgbUnit(settings.layout.captionColor),
+        },
+      ];
       text.x = 0;
       text.y = slot.imageHeight + 8;
-      text.resize(slot.width, 18);
+      text.resize(slot.width, Math.max(18, Math.round(captionSize * 1.5)));
       text.textAutoResize = "TRUNCATE";
       text.maxLines = 1;
     } else if (oldText) {
@@ -324,11 +332,33 @@
         case "settings":
           await save({
             version: 1,
-            layout: STFCore.normalizeLayout(m.layout),
-            appearance: STFCore.normalizeAppearance(m.appearance),
+            layout:
+              m.layout !== undefined
+                ? STFCore.normalizeLayout(m.layout)
+                : settings.layout,
+            appearance:
+              m.appearance !== undefined
+                ? STFCore.normalizeAppearance(m.appearance)
+                : settings.appearance,
+            layoutDefaults:
+              m.layoutDefaults === null
+                ? null
+                : m.layoutDefaults !== undefined
+                  ? STFCore.normalizeLayout(m.layoutDefaults)
+                  : settings.layoutDefaults,
+            appearanceDefaults:
+              m.appearanceDefaults === null
+                ? null
+                : m.appearanceDefaults !== undefined
+                  ? STFCore.normalizeAppearance(m.appearanceDefaults)
+                  : settings.appearanceDefaults,
             pairingToken: settings.pairingToken,
           });
-          post({ type: "settings-saved", settings });
+          post({
+            type: "settings-saved",
+            settings,
+            scope: m.scope || "all",
+          });
           break;
         case "pair":
           if (!/^[a-f0-9]{64}$/.test(String(m.token || "")))
@@ -357,7 +387,11 @@
       post({ type: "error", error: e.message || "Действие не выполнено" });
     }
   }
-  figma.showUI(__html__.split("__STF_CHANNEL__").join(channel), { width: 340, height: 520, themeColors: true });
+  figma.showUI(__html__.split("__STF_CHANNEL__").join(channel), {
+    width: 340,
+    height: 520,
+    themeColors: true,
+  });
   figma.ui.onmessage = (m) => {
     serial = serial
       .then(() => handle(m))
@@ -365,7 +399,8 @@
     return serial;
   };
   serial = (async () => {
-    if (/^[a-f0-9]{64}$/.test(installationToken)) settings.pairingToken = installationToken;
+    if (/^[a-f0-9]{64}$/.test(installationToken))
+      settings.pairingToken = installationToken;
     try {
       const saved = await figma.clientStorage.getAsync("stf-settings-v1");
       if (saved && saved.version === 1) {
@@ -373,12 +408,19 @@
           version: 1,
           layout: STFCore.normalizeLayout(saved.layout),
           appearance: STFCore.normalizeAppearance(saved.appearance),
+          layoutDefaults: saved.layoutDefaults
+            ? STFCore.normalizeLayout(saved.layoutDefaults)
+            : null,
+          appearanceDefaults: saved.appearanceDefaults
+            ? STFCore.normalizeAppearance(saved.appearanceDefaults)
+            : null,
           pairingToken: /^[a-f0-9]{64}$/.test(saved.pairingToken || "")
             ? saved.pairingToken
             : "",
         };
       }
-      if (/^[a-f0-9]{64}$/.test(installationToken)) settings.pairingToken = installationToken;
+      if (/^[a-f0-9]{64}$/.test(installationToken))
+        settings.pairingToken = installationToken;
       await restore();
       post({ type: "init", settings, target: targetInfo() });
     } catch (e) {

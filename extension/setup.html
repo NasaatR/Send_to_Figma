@@ -2,37 +2,38 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Подключение · Send to Figma</title>
   <link rel="stylesheet" href="ui.css">
   <style>
     body {
       max-width: 680px;
-      margin: 32px auto;
-      padding: 0 20px;
+      margin: 28px auto;
+      padding: 0 16px;
     }
 
     .header {
       border: 1px solid var(--line);
       border-radius: var(--radius);
-      padding: 16px 18px;
-      gap: 14px;
+      padding: 14px 16px;
+      gap: 12px;
       box-shadow: var(--shadow-sm);
     }
 
     .header .logo {
-      width: 38px;
-      height: 38px;
+      width: 36px;
+      height: 36px;
       border-radius: var(--radius);
     }
 
     .header .logo svg {
-      width: 20px;
-      height: 20px;
+      width: 19px;
+      height: 19px;
     }
 
     h1 {
-      font-size: 20px;
+      font-size: 19px;
       font-weight: 650;
       letter-spacing: -0.02em;
       margin: 0 0 2px;
@@ -49,13 +50,13 @@
     }
 
     main {
-      padding: 18px 0;
+      padding: 16px 0;
       display: grid;
-      gap: 14px;
+      gap: 13px;
     }
 
     .card {
-      padding: 18px 20px;
+      padding: 16px 18px;
     }
 
     .card:hover,
@@ -98,13 +99,15 @@
 
     .path-row {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
       align-items: stretch;
       margin-top: 6px;
     }
 
     .path-row .path {
-      flex: 1;
+      flex: 1 1 220px;
+      min-width: 0;
       font: 12px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace;
       background: var(--surface-subtle);
     }
@@ -197,7 +200,7 @@
     .footer {
       border: 1px solid var(--line);
       border-radius: var(--radius);
-      padding: 12px 18px;
+      padding: 11px 16px;
       margin-bottom: 24px;
     }
 
@@ -212,10 +215,10 @@
     }
 
     @media (prefers-reduced-motion: no-preference) {
-      .step-title::before,
-      .status-list > div,
-      .status-list strong,
-      .result {
+      html:not([data-motion="reduced"]) .step-title::before,
+      html:not([data-motion="reduced"]) .status-list > div,
+      html:not([data-motion="reduced"]) .status-list strong,
+      html:not([data-motion="reduced"]) .result {
         transition:
           background-color var(--dur-fast) var(--ease-out),
           border-color var(--dur-fast) var(--ease-out),
@@ -223,11 +226,11 @@
           transform var(--dur-fast) var(--ease-out);
       }
 
-      .status-list strong[data-state="loading"] {
+      html:not([data-motion="reduced"]) .status-list strong[data-state="loading"] {
         animation: stf-pulse 1.4s ease-in-out infinite;
       }
 
-      .result:not([hidden]) {
+      html:not([data-motion="reduced"]) .result:not([hidden]) {
         animation: stf-appear var(--dur-med) var(--ease-out);
       }
     }
@@ -235,16 +238,10 @@
 </head>
 <body>
   <header class="header">
-    <span class="logo" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="4"/>
-        <circle cx="9" cy="9" r="1.5"/>
-        <path d="m4 17 5-5 4 4 3-3 4 4"/>
-      </svg>
-    </span>
+    <span class="logo" data-icon="image" aria-hidden="true"></span>
     <div>
       <h1>Send to Figma</h1>
-      <p class="muted" style="margin:0">Подключи один раз — отправляй правой кнопкой.</p>
+      <p class="muted" style="margin:0">Подключи один раз — отправляй правой кнопкой или <kbd class="kbd-hint">Alt+Shift+A</kbd>.</p>
     </div>
   </header>
 
@@ -292,7 +289,7 @@
 
     <section class="card">
       <h2>Готово к работе</h2>
-      <p><b>ПКМ по изображению → Отправить в Figma.</b> Картинки добавляются в коллекцию по порядку. Если исходник недоступен, выдели область для снимка экрана.</p>
+      <p><b>ПКМ по изображению → Отправить в Figma.</b> Картинки добавляются в коллекцию по порядку. Для области экрана нажми <kbd class="kbd-hint">Alt+Shift+A</kbd> (удерживай <kbd class="kbd-hint">Alt</kbd> для привязки к элементу).</p>
       <p class="muted">Оставляй приёмник Figma запущенным. Если он закрыт, готовые изображения останутся в локальной очереди.</p>
       <button id="copy-report" type="button" class="small" style="margin-top:4px">Скопировать диагностику</button>
       <p class="tiny muted" style="margin-bottom:0">Версии, состояния и последние ошибки. Код подключения и адреса изображений скрыты.</p>
@@ -308,6 +305,8 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script src="diagnostics.js"></script>
+  <script src="icons.js"></script>
+  <script src="settings-kit.js"></script>
   <script src="setup.js"></script>
 </body>
 </html>

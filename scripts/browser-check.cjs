@@ -28,6 +28,12 @@ if (!executablePath)
   throw Error(
     "Set STF_CHROME_EXECUTABLE to an installed Chrome/Chromium executable",
   );
+function assertStrictMonochrome(rgbString, label) {
+  const m = rgbString.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+  assert.ok(m, `${label} must resolve to rgb(): ${rgbString}`);
+  assert.equal(m[1], m[2], `${label} has non-achromatic R!=G: ${rgbString}`);
+  assert.equal(m[2], m[3], `${label} has non-achromatic G!=B: ${rgbString}`);
+}
 const server = http.createServer((req, res) => {
   const pathname = decodeURIComponent(
       new URL(req.url, "http://localhost").pathname,
@@ -127,6 +133,7 @@ const server = http.createServer((req, res) => {
     assert.equal(crop.height, 120);
     assert.equal(crop.captureMode, "screen");
     await decode.close();
+
     const page = await browser.newPage({
       viewport: { width: 384, height: 600 },
       deviceScaleFactor: 1,
@@ -154,7 +161,7 @@ const server = http.createServer((req, res) => {
         {
           id: "request-photo",
           sequence: 4,
-          title: "Текстуры / Северный фасад · длинное название",
+          title: "Текстуры / Северный фасад · длинное название_v02_final.png",
           status: "ready",
           size: 100,
           width: 1600,
@@ -232,13 +239,33 @@ const server = http.createServer((req, res) => {
     await page.goto(url + "/popup.html");
     await page.locator(".job").first().waitFor();
     await page.locator(".job-thumb img").first().waitFor();
-    await page.screenshot({animations:"disabled", path: path.join(output, "popup-dark.png") });
+    await page.screenshot({
+      animations: "disabled",
+      path: path.join(output, "popup-dark.png"),
+    });
     assert.equal(await page.locator(".job").count(), 4);
-    const rowWidth = await page.evaluate(
-      () => document.documentElement.scrollWidth,
+    const darkPalette = await page.evaluate(() => {
+      const s = getComputedStyle(document.body),
+        card = getComputedStyle(document.querySelector(".destination"));
+      return { bg: s.backgroundColor, color: s.color, cardBg: card.backgroundColor, cardBorder: card.borderTopColor };
+    });
+    assertStrictMonochrome(darkPalette.bg, "popup dark body bg");
+    assertStrictMonochrome(darkPalette.color, "popup dark body text");
+    assertStrictMonochrome(darkPalette.cardBg, "popup dark card bg");
+    assertStrictMonochrome(darkPalette.cardBorder, "popup dark card border");
+
+    assert.ok(
+      (await page.evaluate(() => document.documentElement.scrollWidth)) <= 384,
+      "Horizontal overflow",
     );
-    assert.ok(rowWidth <= 384, "Horizontal overflow");
-    assert.ok(await page.evaluate(()=>document.querySelector("main").scrollWidth<=document.querySelector("main").clientWidth),"Popup main has hidden horizontal overflow");
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.querySelector("main").scrollWidth <=
+          document.querySelector("main").clientWidth,
+      ),
+      "Popup main has hidden horizontal overflow",
+    );
     await page.locator("#search").fill("северный");
     assert.equal(await page.locator(".job").count(), 1);
     await page.locator("#search").press("Escape");
@@ -250,15 +277,59 @@ const server = http.createServer((req, res) => {
     await page.locator("[data-filter=active]").click();
     await page.locator("#cancel-waiting").click();
     await page.locator("#confirm-dialog").waitFor();
-    await page.screenshot({animations:"disabled", path: path.join(output, "confirm-dark.png") });
+    await page.screenshot({
+      animations: "disabled",
+      path: path.join(output, "confirm-dark.png"),
+    });
     await page.locator("#confirm-dialog").press("Escape");
     assert.equal(await page.locator("#confirm-dialog").isVisible(), false);
+
+    // Settings tab: dark screenshot, color popover bounds + monochrome, double-click slider reset, light screenshot, 320px reflow
     await page.locator("#settings-tab").click();
-    await page.locator("#theme").selectOption("light");
-    await page.screenshot({animations:"disabled", path: path.join(output, "settings-light.png") });
-    assert.equal(await page.locator("#theme").inputValue(), "light");
+    await page.screenshot({
+      animations: "disabled",
+      path: path.join(output, "settings-dark.png"),
+    });
+    await page.locator("#accentColor-swatch").click();
+    await page.locator(".color-popover").waitFor();
+    const popBox = await page.locator(".color-popover").boundingBox();
+    assert.ok(popBox && popBox.x >= 0 && popBox.x + popBox.width <= 384 && popBox.y >= 0 && popBox.y + popBox.height <= 600, "Color popover clipped outside popup");
+    const popBg = await page.evaluate(() => getComputedStyle(document.querySelector(".color-popover")).backgroundColor);
+    assertStrictMonochrome(popBg, "color popover dark bg");
+    await page.screenshot({
+      animations: "disabled",
+      path: path.join(output, "color-popover-dark.png"),
+    });
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".color-popover").count(), 0);
+
+    await page.locator("#uiScale").fill("145");
+    assert.equal(await page.locator("#uiScale-range").getAttribute("max"), "145");
+    await page.locator("#uiScale-range").dblclick();
+    assert.equal(await page.locator("#uiScale").inputValue(), "100");
+
+    await page.locator("#theme-group [data-value='light']").click();
+    await page.screenshot({
+      animations: "disabled",
+      path: path.join(output, "settings-light.png"),
+    });
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+    const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    assertStrictMonochrome(lightBg, "popup light body bg");
+
+    // 320px WCAG reflow check
+    await page.setViewportSize({ width: 320, height: 600 });
+    await page.locator("#popupWidth").fill("320");
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= 320,
+      ),
+      "Popup 320px reflow failed",
+    );
     assert.deepEqual(errors, []);
     await page.close();
+
+    // Receiver plugin page
     const receiver = await browser.newPage({
       viewport: { width: 340, height: 520 },
     });
@@ -272,8 +343,10 @@ const server = http.createServer((req, res) => {
         maxHeight: 480,
         radius: 8,
         captions: false,
+        captionSize: 12,
+        captionColor: "#333333",
       },
-      appearance: { theme: "dark", density: "compact" },
+      appearance: { theme: "dark", density: "compact", uiScale: 100, panelRadius: 8, accentColor: "auto", reduceMotion: false },
       pairingToken: "",
     };
     const receiverErrors = [];
@@ -287,7 +360,12 @@ const server = http.createServer((req, res) => {
                 new MessageEvent("message", {
                   source: null,
                   data: {
-                    pluginMessage: { type: "init", channel: message.pluginMessage.channel, settings, target: null },
+                    pluginMessage: {
+                      type: "init",
+                      channel: message.pluginMessage.channel,
+                      settings,
+                      target: null,
+                    },
                   },
                 }),
               ),
@@ -296,23 +374,49 @@ const server = http.createServer((req, res) => {
       };
     }, settings);
     await receiver.goto(url + "/receiver.html");
-    await receiver.waitForFunction(() => document.getElementById("connection-text").textContent === "Готово к подключению");
-    await receiver.screenshot({animations:"disabled",path:path.join(output,"receiver-start.png")});
+    await receiver.waitForFunction(
+      () =>
+        document.getElementById("connection-text").textContent ===
+        "Готово к подключению",
+    );
+    await receiver.screenshot({
+      animations: "disabled",
+      path: path.join(output, "receiver-start.png"),
+    });
     await receiver.locator("#layout-tab").click();
-    await receiver.locator("#layout-preset").selectOption("compact");
+    await receiver.locator("#layout-preset-group [data-value='compact']").click();
     assert.equal(await receiver.locator("#columns").inputValue(), "6");
-    await receiver.screenshot({animations:"disabled",
+    await receiver.locator("#gap").fill("140");
+    assert.equal(await receiver.locator("#gap-range").getAttribute("max"), "140");
+    await receiver.locator("#gap-range").dblclick();
+    assert.equal(await receiver.locator("#gap").inputValue(), "24");
+    await receiver.evaluate(() => { document.querySelector("main").scrollTop = 0; });
+    await receiver.screenshot({
+      animations: "disabled",
       path: path.join(output, "receiver-layout.png"),
+    });
+    await receiver.locator("#appearance-tab").click();
+    await receiver.screenshot({
+      animations: "disabled",
+      path: path.join(output, "receiver-appearance.png"),
     });
     assert.ok(
       await receiver.evaluate(
         () => document.documentElement.scrollWidth <= 340,
       ),
     );
+    await receiver.setViewportSize({ width: 320, height: 520 });
+    assert.ok(
+      await receiver.evaluate(
+        () => document.documentElement.scrollWidth <= 320,
+      ),
+      "Receiver 320px reflow failed",
+    );
     assert.deepEqual(receiverErrors, []);
     await receiver.close();
+
     console.log(
-      "Chromium UI smoke passed: light/dark panels, search, pause, modal Escape, layout preset, no horizontal overflow; original PNG and crop decoded by actual Chromium. API boundaries remain fixtures.",
+      "Chromium UI smoke passed: strict R=G=B monochrome, light/dark panels, color popover bounds, slider dblclick reset, unbounded input, 320px reflow, search, pause, modal Escape, layout preset; original PNG and crop decoded by actual Chromium.",
     );
   } finally {
     await browser?.close();

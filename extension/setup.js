@@ -139,29 +139,53 @@
   $("copy-report").onclick = async () => {
     let diagnostic = { helper: STFDiagnostics.summary(current), events: [] };
     try {
-      const r = await chrome.runtime.sendMessage({type:"diagnostics"});
+      const r = await chrome.runtime.sendMessage({ type: "diagnostics" });
       if (r?.ok) diagnostic = r.data;
-    } catch (e) { diagnostic.helperError = STFDiagnostics.clean(e.message); }
-    const report = STFDiagnostics.report("browser-setup", chrome.runtime.getManifest().version, {
-      browser: navigator.userAgent, helper: diagnostic.helper,
-      helperError: diagnostic.helperError || "",
-      receiverConnected: !!current?.receivers.some(r => r.targetId === current.targetId),
-      pending: current?.pending ?? null, failed: current?.failed ?? null,
-      testState: testId ? current?.jobs.find(j => j.id === testId)?.status || "unknown" : "not-run",
-    }, diagnostic.events);
+    } catch (e) {
+      diagnostic.helperError = STFDiagnostics.clean(e.message);
+    }
+    const report = STFDiagnostics.report(
+      "browser-setup",
+      chrome.runtime.getManifest().version,
+      {
+        browser: navigator.userAgent,
+        helper: diagnostic.helper,
+        helperError: diagnostic.helperError || "",
+        receiverConnected: !!current?.receivers.some(
+          (r) => r.targetId === current.targetId,
+        ),
+        pending: current?.pending ?? null,
+        failed: current?.failed ?? null,
+        testState: testId
+          ? current?.jobs.find((j) => j.id === testId)?.status || "unknown"
+          : "not-run",
+      },
+      diagnostic.events,
+    );
     const ok = await STFDiagnostics.copy(report, $("report-fallback"));
-    toast(ok ? "Диагностика скопирована" : "Нажмите Ctrl+C, чтобы скопировать диагностику");
+    toast(
+      ok
+        ? "Диагностика скопирована"
+        : "Нажмите Ctrl+C, чтобы скопировать диагностику",
+    );
   };
+
+  if (typeof STFIcons !== "undefined") STFIcons.mount();
   chrome.storage.local
     .get("appearance")
     .then((v) => {
-      document.documentElement.dataset.theme = ["light", "dark"].includes(
-        v.appearance?.theme,
-      )
-        ? v.appearance.theme
-        : "system";
+      if (typeof STFSettings !== "undefined") {
+        STFSettings.applyAppearance(document, v?.appearance);
+      } else {
+        document.documentElement.dataset.theme = ["light", "dark"].includes(
+          v?.appearance?.theme,
+        )
+          ? v.appearance.theme
+          : "system";
+      }
     })
     .catch(() => {});
+
   refresh();
   const pollTimer = setInterval(() => {
     if (!document.hidden) refresh();

@@ -36,6 +36,7 @@ async function popup(status) {
   };
   w.eval(fs.readFileSync(path.join(root, "shared/diagnostics.js"), "utf8"));
   w.eval(fs.readFileSync(path.join(root, "shared/icons.js"), "utf8"));
+  w.eval(fs.readFileSync(path.join(root, "shared/settings-kit.js"), "utf8"));
   w.eval(fs.readFileSync(path.join(root, "extension/queue-core.js"), "utf8"));
   w.eval(fs.readFileSync(path.join(root, "extension/popup.js"), "utf8"));
   await wait();
@@ -75,8 +76,7 @@ test("popup shows frozen offline destination, copies pairing and preserves queue
     d.querySelector("#copy-pairing").click();
     await wait();
     assert.equal(p.saved[0], "b".repeat(64));
-    d.querySelector("#theme").value = "dark";
-    d.querySelector("#theme").dispatchEvent(new p.w.Event("change"));
+    d.querySelector("#theme-group [data-value='dark']").click();
     assert.equal(d.documentElement.dataset.theme, "dark");
     d.querySelector("#reset-appearance").click();
     d.querySelector("#save-appearance").click();
@@ -120,9 +120,14 @@ function plugin() {
   html = html
     .replace("__STF_CHANNEL__", "fixture-channel")
     .replace("/*__DIAGNOSTICS_JS__*/", fs.readFileSync(path.join(root, "shared/diagnostics.js"), "utf8"))
+    .replace("/*__ICONS_JS__*/", fs.readFileSync(path.join(root, "shared/icons.js"), "utf8"))
     .replace(
       "/*__CORE_JS__*/",
       fs.readFileSync(path.join(root, "plugin/core.js"), "utf8"),
+    )
+    .replace(
+      "/*__SETTINGS_KIT_JS__*/",
+      fs.readFileSync(path.join(root, "shared/settings-kit.js"), "utf8"),
     )
     .replace(
       "/*__UI_JS__*/",
@@ -198,7 +203,9 @@ test("plugin pairing starts only after persistence and layout save excludes pair
     assert.equal(p.sends.at(-1).type, "start");
     d.querySelector("#layout-tab").click();
     d.querySelector("#columns").value = "2";
+    d.querySelector("#columns").dispatchEvent(new p.w.Event("input"));
     d.querySelector("#width").value = "200";
+    d.querySelector("#width").dispatchEvent(new p.w.Event("input"));
     d.querySelector("#save-layout").click();
     assert.equal(p.sends.at(-1).layout.columns, 2);
     assert.equal(p.sends.at(-1).layout.width, 200);
@@ -575,10 +582,8 @@ test("popup preview uses the authenticated local preview and never loads a websi
 test("layout presets modify only the draft until explicitly saved", () => {
   const p = plugin();
   try {
-    const d = p.w.document,
-      preset = d.getElementById("layout-preset");
-    preset.value = "compact";
-    preset.dispatchEvent(new p.w.Event("change"));
+    const d = p.w.document;
+    d.querySelector("#layout-preset-group [data-value='compact']").click();
     assert.equal(d.getElementById("columns").value, "6");
     assert.equal(d.getElementById("width").value, "180");
     assert.equal(
@@ -622,4 +627,172 @@ test("receiver diagnostics can be copied without host replies or clipboard permi
     assert.equal(JSON.parse(fallback.value).surface,"figma-receiver");
     assert.ok(!fallback.value.includes("fixture-channel"));
   }finally{p.dom.window.close()}
+});
+
+test("popup sliders support unbounded input, double-click reset without overwriting numeric selection, and preserve 0/false", async () => {
+  const p = await popup({
+    targetId: "",
+    pending: 0,
+    queueBytes: 0,
+    receivers: [],
+    jobs: [],
+  });
+  try {
+    const d = p.w.document;
+    d.getElementById("settings-tab").click();
+
+    // Segmented keyboard navigation
+    const lightBtn = d.querySelector("#theme-group [data-value='light']");
+    lightBtn.focus();
+    lightBtn.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    assert.equal(d.documentElement.dataset.theme, "dark");
+
+    // Explicit 0 and false preservation
+    const radiusInput = d.getElementById("panelRadius");
+    radiusInput.value = "0";
+    radiusInput.dispatchEvent(new p.w.Event("input"));
+    const feedbackSwitch = d.getElementById("pageFeedback");
+    feedbackSwitch.click();
+    assert.equal(feedbackSwitch.getAttribute("aria-checked"), "false");
+
+    // Unbounded input beyond rail max (popupWidth rail max 560 -> enter 680)
+    const widthInput = d.getElementById("popupWidth");
+    const widthRange = d.getElementById("popupWidth-range");
+    widthInput.value = "680";
+    widthInput.dispatchEvent(new p.w.Event("input"));
+    assert.equal(widthRange.max, "680");
+    assert.equal(d.getElementById("popupWidth-badge").hidden, false);
+
+    // Double-click on numeric input MUST NOT reset
+    widthInput.dispatchEvent(new p.w.MouseEvent("dblclick", { bubbles: true }));
+    assert.equal(widthInput.value, "680");
+
+    // Drag slider then immediately dblclick slider -> resets to 384 without trailing change overwriting it
+    widthRange.value = "440";
+    widthRange.dispatchEvent(new p.w.Event("input"));
+    widthRange.dispatchEvent(new p.w.MouseEvent("dblclick", { bubbles: true }));
+    widthRange.dispatchEvent(new p.w.Event("change"));
+    await wait();
+    assert.equal(widthInput.value, "384");
+    assert.equal(d.getElementById("popupWidth-badge").hidden, true);
+
+    d.getElementById("save-appearance").click();
+    await wait();
+    const lastSaved = p.saved.at(-1);
+    assert.equal(lastSaved.appearance.panelRadius, 0);
+    assert.equal(lastSaved.preferences.pageFeedback, false);
+    assert.equal(lastSaved.preferences.popupWidth, 384);
+  } finally {
+    p.dom.window.close();
+  }
+});
+
+test("popup copy/paste settings snapshot excludes secrets and promotes local defaults", async () => {
+  const p = await popup({
+    targetId: "collection-secret",
+    targetLabel: "Private File",
+    pairingToken: "f".repeat(64),
+    pending: 0,
+    queueBytes: 0,
+    receivers: [],
+    jobs: [],
+  });
+  try {
+    const d = p.w.document;
+    d.getElementById("settings-tab").click();
+    d.getElementById("copy-settings").click();
+    await wait();
+    const copied = p.saved.find((v) => typeof v === "string" && v.includes("schemaVersion"));
+    assert.ok(copied);
+    assert.ok(!copied.includes("f".repeat(64)));
+    assert.ok(!copied.includes("Private File"));
+    const parsed = JSON.parse(copied);
+    assert.equal(parsed.schemaVersion, 1);
+    assert.equal(parsed.product, "send-to-figma");
+
+    // Paste modified snapshot and promote to local defaults
+    parsed.appearance.panelRadius = 0;
+    parsed.appearance.theme = "dark";
+    parsed.preferences.thumbSize = 64;
+    d.getElementById("open-import-settings").click();
+    d.getElementById("import-json").value = JSON.stringify(parsed);
+    d.getElementById("import-json").dispatchEvent(new p.w.Event("input"));
+    assert.equal(d.getElementById("import-apply").disabled, false);
+    d.getElementById("import-as-default").checked = true;
+    d.getElementById("import-apply").click();
+    await wait();
+
+    assert.equal(d.documentElement.dataset.theme, "dark");
+    assert.equal(d.getElementById("panelRadius").value, "0");
+    assert.equal(d.getElementById("thumbSize").value, "64");
+    assert.match(d.getElementById("defaults-badge").textContent, /пользовательский/);
+
+    // Reset restores promoted local default (64), while factory reset restores 44
+    d.getElementById("thumbSize").value = "32";
+    d.getElementById("thumbSize").dispatchEvent(new p.w.Event("input"));
+    d.getElementById("thumbSize-range").dispatchEvent(new p.w.MouseEvent("dblclick", { bubbles: true }));
+    assert.equal(d.getElementById("thumbSize").value, "64");
+
+    d.getElementById("factory-reset").click();
+    await wait();
+    assert.equal(d.getElementById("thumbSize").value, "44");
+    assert.equal(d.getElementById("panelRadius").value, "8");
+  } finally {
+    p.dom.window.close();
+  }
+});
+
+test("plugin appearance autosave preserves unsaved layout draft and supports color popover + dblclick reset", async () => {
+  const p = plugin();
+  try {
+    const d = p.w.document;
+    // Edit layout draft without saving
+    d.getElementById("layout-tab").click();
+    d.getElementById("gap").value = "180";
+    d.getElementById("gap").dispatchEvent(new p.w.Event("input"));
+    assert.equal(d.getElementById("gap-range").max, "180");
+    assert.equal(d.getElementById("gap-badge").hidden, false);
+
+    // Switch to appearance and change theme (triggers immediate settings save with scope="appearance")
+    d.getElementById("appearance-tab").click();
+    d.querySelector("#theme-group [data-value='dark']").click();
+    const sentApp = p.sends.at(-1);
+    assert.equal(sentApp.scope, "appearance");
+    assert.equal(sentApp.appearance.theme, "dark");
+
+    // Deliver settings-saved with scope="appearance"
+    p.deliver({
+      type: "settings-saved",
+      scope: "appearance",
+      settings: {
+        version: 1,
+        layout: { columns: 4, width: 320, gap: 24, padding: 24, maxHeight: 480, radius: 8, captions: false, captionSize: 12, captionColor: "#333333" },
+        appearance: sentApp.appearance,
+        pairingToken: "",
+      },
+    });
+    // Layout draft MUST still retain gap=180!
+    assert.equal(d.getElementById("gap").value, "180");
+
+    // Open caption color popover, switch format, close with Escape
+    d.getElementById("layout-tab").click();
+    d.getElementById("captions").checked = true;
+    d.getElementById("captions").dispatchEvent(new p.w.Event("change"));
+    assert.equal(d.getElementById("caption-options").hidden, false);
+    const swatch = d.getElementById("captionColor-swatch");
+    swatch.click();
+    const pop = d.querySelector(".color-popover");
+    assert.ok(pop);
+    pop.querySelector("[data-value='rgb']").click();
+    assert.match(d.getElementById("captionColor").value, /^rgb\(/);
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    assert.equal(d.querySelector(".color-popover"), null);
+
+    // Double-click gap slider resets to 24 and shrinks rail
+    d.getElementById("gap-range").dispatchEvent(new p.w.MouseEvent("dblclick", { bubbles: true }));
+    assert.equal(d.getElementById("gap").value, "24");
+    assert.equal(d.getElementById("gap-range").max, "64");
+  } finally {
+    p.dom.window.close();
+  }
 });

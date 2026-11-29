@@ -172,3 +172,36 @@ test("reflow produces ordered rows and never modifies input cards", () => {
     { width: 100, height: 300 },
   ]);
 });
+test("layout supports unbounded values within Figma bounds, caption customization and extended appearance tokens", () => {
+  const c = core();
+  const l = c.normalizeLayout({
+    columns: 12,
+    width: 1200,
+    gap: 180,
+    padding: 0,
+    radius: 0,
+    captions: true,
+    captionSize: 18,
+    captionColor: "#EDEDED",
+  });
+  assert.equal(l.columns, 12);
+  assert.equal(l.width, 1200);
+  assert.equal(l.gap, 180);
+  assert.equal(l.padding, 0);
+  assert.equal(l.radius, 0);
+  assert.equal(l.captionSize, 18);
+  assert.equal(l.captionColor, "#ededed");
+  const rgb = c.hexToRgbUnit(l.captionColor);
+  assert.ok(rgb.r > 0.9 && rgb.g === rgb.r && rgb.b === rgb.r);
+  const a = c.normalizeAppearance({
+    theme: "dark",
+    density: "comfortable",
+    uiScale: 120,
+    panelRadius: 0,
+    accentColor: "#3B6DE8",
+    reduceMotion: true,
+  });
+  assert.equal(a.panelRadius, 0);
+  assert.equal(a.accentColor, "#3b6de8");
+  assert.equal(a.reduceMotion, true);
+});

@@ -9,10 +9,16 @@ var STFCore = (function () {
     maxHeight: 480,
     radius: 8,
     captions: false,
+    captionSize: 12,
+    captionColor: "#333333",
   });
   const appearanceDefaults = Object.freeze({
     theme: "system",
     density: "compact",
+    uiScale: 100,
+    panelRadius: 8,
+    accentColor: "auto",
+    reduceMotion: false,
   });
   function bounded(value, min, max, fallback) {
     return typeof value === "number" &&
@@ -22,36 +28,84 @@ var STFCore = (function () {
       ? Math.round(value)
       : fallback;
   }
+  function normalizeHexColor(value, allowAuto, fallback) {
+    if (typeof value !== "string") return fallback;
+    const raw = value.trim();
+    if (allowAuto && raw.toLowerCase() === "auto") return "auto";
+    const short = raw.match(/^#?([0-9a-f]{3})$/i);
+    if (short) {
+      const h = short[1];
+      return (
+        "#" +
+        h[0] +
+        h[0] +
+        h[1] +
+        h[1] +
+        h[2] +
+        h[2]
+      ).toLowerCase();
+    }
+    const full = raw.match(/^#?([0-9a-f]{6})$/i);
+    if (full) return ("#" + full[1]).toLowerCase();
+    return fallback;
+  }
   function normalizeLayout(input) {
     const v = input && typeof input === "object" ? input : {};
     return {
-      columns: bounded(v.columns, 1, 8, 4),
-      width: bounded(v.width, 120, 800, 320),
-      gap: bounded(v.gap, 0, 128, 24),
-      padding: bounded(v.padding, 0, 128, 24),
-      maxHeight: bounded(v.maxHeight, 120, 1600, 480),
-      radius: bounded(v.radius, 0, 32, 8),
-      captions: typeof v.captions === "boolean" ? v.captions : false,
+      columns: bounded(v.columns, 1, 64, defaults.columns),
+      width: bounded(v.width, 40, 4096, defaults.width),
+      gap: bounded(v.gap, 0, 512, defaults.gap),
+      padding: bounded(v.padding, 0, 512, defaults.padding),
+      maxHeight: bounded(v.maxHeight, 60, 4096, defaults.maxHeight),
+      radius: bounded(v.radius, 0, 2048, defaults.radius),
+      captions: typeof v.captions === "boolean" ? v.captions : defaults.captions,
+      captionSize: bounded(v.captionSize, 8, 48, defaults.captionSize),
+      captionColor: normalizeHexColor(
+        v.captionColor,
+        false,
+        defaults.captionColor,
+      ),
     };
   }
   function normalizeAppearance(input) {
     const v = input && typeof input === "object" ? input : {};
     return {
-      theme: ["system", "light", "dark"].includes(v.theme) ? v.theme : "system",
+      theme: ["system", "light", "dark"].includes(v.theme)
+        ? v.theme
+        : appearanceDefaults.theme,
       density: ["compact", "comfortable"].includes(v.density)
         ? v.density
-        : "compact",
+        : appearanceDefaults.density,
+      uiScale: bounded(v.uiScale, 70, 160, appearanceDefaults.uiScale),
+      panelRadius: bounded(v.panelRadius, 0, 32, appearanceDefaults.panelRadius),
+      accentColor: normalizeHexColor(
+        v.accentColor,
+        true,
+        appearanceDefaults.accentColor,
+      ),
+      reduceMotion:
+        typeof v.reduceMotion === "boolean"
+          ? v.reduceMotion
+          : appearanceDefaults.reduceMotion,
     };
   }
   function signature(l) {
-    return [
+    const parts = [
       l.columns,
       l.width,
       l.gap,
       l.padding,
       l.maxHeight,
       l.captions ? 1 : 0,
-    ].join(":");
+    ];
+    if (l.captions && l.captionSize && l.captionSize !== 12)
+      parts.push(l.captionSize);
+    return parts.join(":");
+  }
+  function captionAllowance(l) {
+    if (!l.captions) return 0;
+    const size = l.captionSize || 12;
+    return size === 12 ? 30 : Math.max(24, Math.round(size * 1.6) + 10);
   }
   function fit(dim, l) {
     if (
@@ -66,7 +120,7 @@ var STFCore = (function () {
       h = Math.max(1, Math.round(dim.height * scale));
     return {
       width: l.width,
-      height: h + (l.captions ? 30 : 0),
+      height: h + captionAllowance(l),
       imageX: (l.width - w) / 2,
       imageWidth: w,
       imageHeight: h,
@@ -151,11 +205,21 @@ var STFCore = (function () {
     if (!authority) return "";
     return m[1].toLowerCase() + "://" + authority + (m[3] || "/");
   }
+  function hexToRgbUnit(hex) {
+    const clean = normalizeHexColor(hex, false, defaults.captionColor).slice(1);
+    return {
+      r: parseInt(clean.slice(0, 2), 16) / 255,
+      g: parseInt(clean.slice(2, 4), 16) / 255,
+      b: parseInt(clean.slice(4, 6), 16) / 255,
+    };
+  }
   return {
     defaults,
     appearanceDefaults,
     normalizeLayout,
     normalizeAppearance,
+    normalizeHexColor,
+    hexToRgbUnit,
     signature,
     fit,
     appendSlot,

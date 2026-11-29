@@ -1,13 +1,14 @@
 body {
-  width: 384px;
+  width: var(--popup-width, 384px);
+  max-width: 100vw;
   max-height: 600px;
   display: flex;
   flex-direction: column;
 }
 
 .header {
-  padding: 10px 14px;
-  gap: 8px;
+  padding: 9px var(--pad);
+  gap: 7px;
 }
 
 .header .logo {
@@ -20,18 +21,18 @@ body {
 }
 
 .tabs {
-  padding: 5px 14px;
+  padding: 5px var(--pad);
 }
 
 .tabs button {
-  min-height: 30px;
+  min-height: 28px;
 }
 
 main {
   max-height: 476px;
   overflow: auto;
   min-height: 220px;
-  padding: 12px 14px;
+  padding: 11px var(--pad);
 }
 
 main,
@@ -44,18 +45,18 @@ main,
 }
 
 .stack {
-  gap: 11px;
+  gap: 10px;
 }
 
 #notice:not([hidden]) {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .destination {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 7px;
-  padding: 11px 12px;
+  padding: 10px 12px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -87,30 +88,39 @@ main,
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
+  gap: 7px;
+  font-size: 12px;
 }
 
-.capture-button span,
+.capture-button > span:first-child,
 .search-box > span {
   display: grid;
   place-items: center;
   color: var(--muted);
 }
 
-.capture-button:hover:not(:disabled) span {
+.capture-button:hover:not(:disabled) > span:first-child {
   color: var(--text);
 }
 
 .capture-button svg,
-.search-box svg {
-  width: 15px;
-  height: 15px;
+.search-box svg,
+.card button svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.card button:has(svg) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
 }
 
 .queue-tools {
   display: grid;
-  gap: 8px;
+  gap: 7px;
 }
 
 .filters {
@@ -124,8 +134,8 @@ main,
 
 .filters button {
   flex: 1;
-  min-height: 26px;
-  padding: 3px 6px;
+  min-height: 25px;
+  padding: 3px 5px;
   font-size: 11px;
   font-weight: 500;
   background: transparent;
@@ -185,7 +195,7 @@ main,
 .search-box input {
   border: 0;
   padding: 5px 0;
-  min-height: 30px;
+  min-height: 28px;
   background: transparent;
   font-size: 12px;
   box-shadow: none;
@@ -212,7 +222,7 @@ main,
 }
 
 .bulk-row:has(button:not([hidden])) {
-  min-height: 26px;
+  min-height: 24px;
 }
 
 .bulk-row button {
@@ -226,9 +236,9 @@ main,
 }
 
 .job {
-  padding: 8px 6px;
+  padding: 7px 6px;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
 .job-copy {
@@ -240,8 +250,8 @@ main,
   flex: none;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--thumb-size, 44px);
+  height: var(--thumb-size, 44px);
   background: var(--surface-subtle);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -273,7 +283,7 @@ main,
   height: 17px;
   display: grid;
   place-items: center;
-  border-radius: 5px;
+  border-radius: max(3px, var(--radius-sm));
   background: var(--surface);
   border: 1px solid var(--line);
   font-size: 10px;
@@ -311,7 +321,7 @@ main,
 
 .job-actions {
   gap: 2px;
-  opacity: 0.82;
+  opacity: 0.85;
 }
 
 .job:hover .job-actions,
@@ -320,15 +330,15 @@ main,
 }
 
 .job-actions .icon-button {
-  width: 28px;
-  min-width: 28px;
-  min-height: 28px;
-  padding: 5px;
+  width: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 4px;
 }
 
 .job-actions .icon-button svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 
 .job[data-status="failed"] .job-detail {
@@ -336,8 +346,8 @@ main,
 }
 
 .empty {
-  padding: 24px 12px;
-  line-height: 1.65;
+  padding: 22px 12px;
+  line-height: 1.6;
   border: 1px dashed var(--line);
   border-radius: var(--radius);
   background: var(--surface-subtle);
@@ -387,43 +397,23 @@ details[open] summary {
 }
 
 .footer {
-  padding: 8px 14px;
+  padding: 7px var(--pad);
 }
 
-dialog {
-  padding: 18px;
-  max-width: calc(100% - 32px);
-  width: 328px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-lg);
-}
-
-dialog h2 {
-  font-size: 14px;
-  font-weight: 650;
-  margin: 0 0 8px;
-}
-
-dialog p {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
-  margin: 0 0 16px;
-}
-
-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(2px);
+@media (max-width: 340px) {
+  .capture-button .kbd-hint {
+    display: none;
+  }
+  .settings-actions {
+    flex-wrap: wrap;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .destination,
-  .search-box,
-  .job-thumb,
-  .project-link {
+  html:not([data-motion="reduced"]) .destination,
+  html:not([data-motion="reduced"]) .search-box,
+  html:not([data-motion="reduced"]) .job-thumb,
+  html:not([data-motion="reduced"]) .project-link {
     transition:
       border-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out),
@@ -431,34 +421,30 @@ dialog::backdrop {
       background-color var(--dur-fast) var(--ease-out);
   }
 
-  .capture-button span,
-  .search-box > span,
-  .filters span,
-  .job-thumb img {
+  html:not([data-motion="reduced"]) .capture-button > span:first-child,
+  html:not([data-motion="reduced"]) .search-box > span,
+  html:not([data-motion="reduced"]) .filters span,
+  html:not([data-motion="reduced"]) .job-thumb img {
     transition:
       transform var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out),
       opacity var(--dur-fast) var(--ease-out);
   }
 
-  .capture-button:hover:not(:disabled) span {
-    transform: scale(1.08);
+  html:not([data-motion="reduced"]) .job:hover .job-thumb img {
+    transform: scale(1.04);
   }
 
-  .job:hover .job-thumb img {
-    transform: scale(1.05);
-  }
-
-  .job[data-status="capturing"] .job-status-icon svg,
-  .job[data-status="inflight"] .job-status-icon svg {
+  html:not([data-motion="reduced"]) .job[data-status="capturing"] .job-status-icon svg,
+  html:not([data-motion="reduced"]) .job[data-status="inflight"] .job-status-icon svg {
     animation: stf-pulse 1.2s ease-in-out infinite;
   }
 
-  dialog[open] {
+  html:not([data-motion="reduced"]) dialog[open] {
     animation: stf-dialog-in var(--dur-med) var(--ease-out);
   }
 
-  dialog[open]::backdrop {
+  html:not([data-motion="reduced"]) dialog[open]::backdrop {
     animation: stf-fade-in var(--dur-med) var(--ease-out);
   }
 

@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Send to Figma</title>
   <link rel="stylesheet" href="ui.css">
@@ -34,7 +35,7 @@
         </div>
         <div class="row">
           <select id="destination" disabled><option>Проверяем подключение…</option></select>
-          <button id="pause-queue" type="button" class="icon-button" data-icon="pause" disabled aria-label="Приостановить очередь" title="Приостановить очередь"></button>
+          <button id="pause-queue" type="button" class="icon-button" data-icon="pause" disabled aria-label="Приостановить очередь" title="Приостановить очередь (Alt+Shift+P)"></button>
         </div>
         <div class="row connection-row">
           <span class="status loading" id="receiver-status"><span class="dot" aria-hidden="true"></span><span id="receiver-text" role="status">Проверяем помощник…</span></span>
@@ -43,7 +44,11 @@
         </div>
       </div>
 
-      <button id="capture-area" type="button" class="wide capture-button"><span data-icon="crop" aria-hidden="true"></span>Выделить область</button>
+      <button id="capture-area" type="button" class="wide capture-button" title="Выделить область экрана (Alt+Shift+A)">
+        <span data-icon="crop" aria-hidden="true"></span>
+        <span>Выделить область</span>
+        <kbd class="kbd-hint">Alt+Shift+A</kbd>
+      </button>
 
       <div class="queue-tools">
         <div class="filters" role="group" aria-label="Фильтр отправлений">
@@ -54,7 +59,7 @@
         </div>
         <label class="search-box">
           <span data-icon="search" aria-hidden="true"></span>
-          <input id="search" type="search" placeholder="Найти изображение" aria-label="Найти изображение" autocomplete="off">
+          <input id="search" type="search" placeholder="Найти изображение ( / )" aria-label="Найти изображение" autocomplete="off">
         </label>
         <div class="row bulk-row">
           <button id="retry-failed" type="button" class="quiet small" hidden>Повторить ошибки</button>
@@ -75,9 +80,171 @@
 
     <section id="settings-panel" role="tabpanel" aria-labelledby="settings-tab" class="stack" hidden>
       <div class="card stack">
+        <div class="section-head">
+          <h2 class="section-title">Вид панели</h2>
+          <span class="spacer"></span>
+          <span id="appearance-save-state" class="badge" data-state="saved" role="status">Сохранено</span>
+        </div>
+        <p class="tiny muted" style="margin:0">Живой предпросмотр. Двойной клик по слайдеру сбрасывает к стандарту.</p>
+
         <div>
-          <div class="section-title">Подключение</div>
-          <p class="tiny muted" style="margin:0">Путь к приёмнику Figma, проверка связи и тестовая отправка.</p>
+          <label id="theme-label">Тема</label>
+          <div id="theme-group" class="segmented" role="radiogroup" aria-labelledby="theme-label">
+            <button type="button" role="radio" data-value="system" aria-checked="true">Система</button>
+            <button type="button" role="radio" data-value="light" aria-checked="false" tabindex="-1">Светлая</button>
+            <button type="button" role="radio" data-value="dark" aria-checked="false" tabindex="-1">Тёмная</button>
+          </div>
+        </div>
+
+        <div>
+          <label id="density-label">Плотность</label>
+          <div id="density-group" class="segmented" role="radiogroup" aria-labelledby="density-label">
+            <button type="button" role="radio" data-value="compact" aria-checked="true">Компактная</button>
+            <button type="button" role="radio" data-value="comfortable" aria-checked="false" tabindex="-1">Свободная</button>
+          </div>
+        </div>
+
+        <div class="slider-control">
+          <div class="slider-head">
+            <label for="uiScale">Масштаб интерфейса</label>
+            <span id="uiScale-badge" class="range-badge" hidden></span>
+            <button id="uiScale-reset" type="button" class="icon-button quiet param-reset" data-icon="rotateCcw" aria-label="Сбросить масштаб"></button>
+          </div>
+          <div class="slider-row">
+            <input id="uiScale-range" type="range" class="stf-range" aria-label="Масштаб интерфейса (слайдер)">
+            <div class="num-unit"><input id="uiScale" type="number" class="stf-num"><span class="unit">%</span></div>
+          </div>
+          <span id="uiScale-error" class="slider-error" hidden></span>
+        </div>
+
+        <div class="slider-control">
+          <div class="slider-head">
+            <label for="panelRadius">Скругление элементов</label>
+            <span id="panelRadius-badge" class="range-badge" hidden></span>
+            <button id="panelRadius-reset" type="button" class="icon-button quiet param-reset" data-icon="rotateCcw" aria-label="Сбросить скругление"></button>
+          </div>
+          <div class="slider-row">
+            <input id="panelRadius-range" type="range" class="stf-range" aria-label="Скругление элементов (слайдер)">
+            <div class="num-unit"><input id="panelRadius" type="number" class="stf-num"><span class="unit">px</span></div>
+          </div>
+          <span id="panelRadius-error" class="slider-error" hidden></span>
+        </div>
+
+        <div class="slider-control">
+          <div class="slider-head">
+            <label for="popupWidth">Ширина окна</label>
+            <span id="popupWidth-badge" class="range-badge" hidden></span>
+            <button id="popupWidth-reset" type="button" class="icon-button quiet param-reset" data-icon="rotateCcw" aria-label="Сбросить ширину окна"></button>
+          </div>
+          <div class="slider-row">
+            <input id="popupWidth-range" type="range" class="stf-range" aria-label="Ширина окна (слайдер)">
+            <div class="num-unit"><input id="popupWidth" type="number" class="stf-num"><span class="unit">px</span></div>
+          </div>
+          <span id="popupWidth-error" class="slider-error" hidden></span>
+        </div>
+
+        <div class="slider-control">
+          <div class="slider-head">
+            <label for="thumbSize">Размер миниатюр</label>
+            <span id="thumbSize-badge" class="range-badge" hidden></span>
+            <button id="thumbSize-reset" type="button" class="icon-button quiet param-reset" data-icon="rotateCcw" aria-label="Сбросить размер миниатюр"></button>
+          </div>
+          <div class="slider-row">
+            <input id="thumbSize-range" type="range" class="stf-range" aria-label="Размер миниатюр (слайдер)">
+            <div class="num-unit"><input id="thumbSize" type="number" class="stf-num"><span class="unit">px</span></div>
+          </div>
+          <span id="thumbSize-error" class="slider-error" hidden></span>
+        </div>
+
+        <div>
+          <label for="accentColor">Акцент кнопок и фокуса</label>
+          <div class="color-control">
+            <button id="accentColor-swatch" type="button" class="color-swatch" aria-label="Открыть палитру акцента"><span class="swatch-fill"></span></button>
+            <input id="accentColor" type="text" class="color-input" spellcheck="false" autocomplete="off" placeholder="auto или #RRGGBB">
+            <button id="accentColor-reset" type="button" class="icon-button quiet param-reset" data-icon="rotateCcw" aria-label="Сбросить акцент"></button>
+          </div>
+        </div>
+
+        <div class="switch-row">
+          <div class="switch-copy">
+            <label class="switch-label" for="reduceMotion">Уменьшить анимации</label>
+            <span class="switch-hint">Отключает плавные переходы интерфейса</span>
+          </div>
+          <button id="reduceMotion" type="button" role="switch" aria-checked="false" aria-label="Уменьшить анимации"></button>
+        </div>
+
+        <div class="row fill settings-actions">
+          <button id="save-appearance" type="button" class="primary small">Сохранить</button>
+          <button id="revert-appearance" type="button" class="small">Отменить</button>
+          <button id="reset-appearance" type="button" class="small">Сбросить</button>
+        </div>
+      </div>
+
+      <div class="card stack">
+        <div class="section-head">
+          <h2 class="section-title">Поведение и горячие клавиши</h2>
+        </div>
+
+        <div class="switch-row">
+          <div class="switch-copy">
+            <label class="switch-label" for="pageFeedback">Статус на веб-странице</label>
+            <span class="switch-hint">Компактный бейдж при отправке и вставке</span>
+          </div>
+          <button id="pageFeedback" type="button" role="switch" aria-checked="true" aria-label="Статус на веб-странице"></button>
+        </div>
+
+        <div class="switch-row">
+          <div class="switch-copy">
+            <label class="switch-label" for="systemNotifications">Уведомления системы</label>
+            <span class="switch-hint">Всплывающие уведомления Windows/браузера</span>
+          </div>
+          <button id="systemNotifications" type="button" role="switch" aria-checked="true" aria-label="Уведомления системы"></button>
+        </div>
+
+        <div class="slider-control">
+          <div class="slider-head">
+            <label for="pollMs">Интервал обновления очереди</label>
+            <span id="pollMs-badge" class="range-badge" hidden></span>
+            <button id="pollMs-reset" type="button" class="icon-button quiet param-reset" data-icon="rotateCcw" aria-label="Сбросить интервал"></button>
+          </div>
+          <div class="slider-row">
+            <input id="pollMs-range" type="range" class="stf-range" aria-label="Интервал обновления очереди (слайдер)">
+            <div class="num-unit"><input id="pollMs" type="number" class="stf-num"><span class="unit">мс</span></div>
+          </div>
+          <span id="pollMs-error" class="slider-error" hidden></span>
+        </div>
+
+        <hr class="divider">
+        <div class="shortcut-list">
+          <div class="shortcut-item"><span>Выделить область экрана</span><kbd class="kbd-hint">Alt+Shift+A</kbd></div>
+          <div class="shortcut-item"><span>Пауза / продолжить очередь</span><kbd class="kbd-hint">Alt+Shift+P</kbd></div>
+          <div class="shortcut-item"><span>Захват элемента под курсором</span><kbd class="kbd-hint">Alt + клик</kbd></div>
+          <div class="shortcut-item"><span>Быстрый поиск в очереди</span><kbd class="kbd-hint">/</kbd></div>
+        </div>
+      </div>
+
+      <div class="card stack">
+        <div class="section-head">
+          <h2 class="section-title">Снимок настроек и стандарты</h2>
+          <span class="spacer"></span>
+          <span id="defaults-badge" class="badge">Стандарт: базовый</span>
+        </div>
+        <p class="tiny muted" style="margin:0">Без токенов, путей и личных данных. Можно переносить между окнами и версиями.</p>
+        <div class="row fill">
+          <button id="copy-settings" type="button" class="small"><span data-icon="copy" aria-hidden="true"></span>Скопировать</button>
+          <button id="open-import-settings" type="button" class="small"><span data-icon="paste" aria-hidden="true"></span>Вставить</button>
+        </div>
+        <div class="row fill">
+          <button id="promote-defaults" type="button" class="small">Сделать стандартом</button>
+          <button id="factory-reset" type="button" class="small">Заводские</button>
+          <button id="export-settings" type="button" class="small" title="Скачать JSON-файл настроек">JSON</button>
+        </div>
+      </div>
+
+      <div class="card stack">
+        <div>
+          <h2 class="section-title">Подключение</h2>
+          <p class="tiny muted" style="margin:4px 0 0">Путь к приёмнику Figma, проверка связи и тестовая отправка.</p>
         </div>
         <button id="settings-setup" type="button" class="wide">Открыть подключение</button>
         <details>
@@ -90,37 +257,11 @@
         </details>
       </div>
 
-      <div class="card stack">
-        <div class="section-title" style="margin:0">Вид панели</div>
-        <div class="grid">
-          <div>
-            <label for="theme">Тема</label>
-            <select id="theme">
-              <option value="system">Как в системе</option>
-              <option value="light">Светлая</option>
-              <option value="dark">Тёмная</option>
-            </select>
-          </div>
-          <div>
-            <label for="density">Плотность</label>
-            <select id="density">
-              <option value="compact">Компактная</option>
-              <option value="comfortable">Свободная</option>
-            </select>
-          </div>
-        </div>
-        <div class="row fill">
-          <button id="save-appearance" type="button" class="primary">Сохранить</button>
-          <button id="revert-appearance" type="button">Отменить</button>
-          <button id="reset-appearance" type="button" class="small">Сбросить</button>
-        </div>
-      </div>
-
-      <p class="tiny muted" style="margin:0">Колонки, размеры и подписи: плагин Figma → «Раскладка». Миниатюры и очередь хранятся только на этом компьютере.</p>
+      <p class="tiny muted" style="margin:0">Колонки, размеры и подписи карточек: плагин Figma → «Раскладка». Миниатюры и очередь хранятся только локально.</p>
       <a class="project-link tiny" href="https://github.com/NasaatR/Send_to_Figma" target="_blank" rel="noopener noreferrer">GitHub · исходники и обновления</a>
     </section>
 
-    <textarea id="report-fallback" readonly hidden aria-label="Диагностика: Ctrl+C"></textarea>
+    <textarea id="report-fallback" readonly hidden aria-label="Данные для копирования: Ctrl+C"></textarea>
   </main>
 
   <footer class="footer">
@@ -140,10 +281,30 @@
     </form>
   </dialog>
 
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <form method="dialog" class="stack">
+      <div class="section-head">
+        <h2 id="import-title" style="margin:0">Вставить или импортировать настройки</h2>
+        <span class="spacer"></span>
+        <button id="import-load-file" type="button" class="quiet small">Файл…</button>
+        <input id="settings-file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <label for="import-json">Вставьте JSON-снимок настроек</label>
+      <textarea id="import-json" spellcheck="false" placeholder='{"schemaVersion":1,"product":"send-to-figma",...}'></textarea>
+      <div id="import-status" class="notice" hidden></div>
+      <label class="checkbox tiny"><input id="import-as-default" type="checkbox">Сохранить также как локальный стандарт</label>
+      <div class="row fill">
+        <button id="import-cancel" type="button" value="cancel">Отмена</button>
+        <button id="import-apply" type="button" class="primary" disabled>Применить</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script src="diagnostics.js"></script>
   <script src="icons.js"></script>
   <script src="queue-core.js"></script>
+  <script src="settings-kit.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

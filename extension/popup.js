@@ -2,7 +2,8 @@
   "use strict";
   const $ = (id) => document.getElementById(id),
     Q = STFQueue,
-    I = STFIcons;
+    I = STFIcons,
+    S = STFSettings;
   let lastStatus = null,
     online = false,
     group = "all",
@@ -10,8 +11,14 @@
     busy = false,
     revision = 0,
     refreshing = null,
-    appearance = { theme: "system", density: "compact" },
+    appearance = { ...S.APPEARANCE_DEFAULTS },
+    prefs = { ...S.POPUP_PREFS_DEFAULTS },
+    customDefaults = null,
+    baselineSnapshot = null,
     toastTimer,
+    autosaveTimer = 0,
+    saveSeq = 0,
+    pollTimer = 0,
     connectionError = false,
     destinationKey = "";
   const rows = new Map(),
@@ -40,6 +47,7 @@
     failed: "warning",
     cancelled: "close",
   };
+
   function error(text) {
     $("notice").textContent = text;
     $("notice").hidden = !text;
@@ -50,20 +58,37 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => ($("toast").hidden = true), 2600);
   }
-  function normalize(v) {
-    return {
-      theme: ["system", "light", "dark"].includes(v?.theme)
-        ? v.theme
-        : "system",
-      density: ["compact", "comfortable"].includes(v?.density)
-        ? v.density
-        : "compact",
-    };
+  function getActiveAppearanceDefaults() {
+    return customDefaults?.appearance
+      ? S.normalizeAppearance(customDefaults.appearance)
+      : { ...S.APPEARANCE_DEFAULTS };
   }
-  function apply(v) {
-    document.documentElement.dataset.theme = v.theme;
-    document.documentElement.dataset.density = v.density;
+  function getActivePrefsDefaults() {
+    return customDefaults?.preferences
+      ? S.normalizePopupPrefs(customDefaults.preferences)
+      : { ...S.POPUP_PREFS_DEFAULTS };
   }
+  function setSaveState(state, text) {
+    const el = $("appearance-save-state");
+    if (!el) return;
+    el.dataset.state = state;
+    el.textContent = text;
+  }
+  function updateDefaultsBadge() {
+    const hasCustom = !!(
+      customDefaults?.appearance || customDefaults?.preferences
+    );
+    $("defaults-badge").textContent = hasCustom
+      ? "Стандарт: пользовательский"
+      : "Стандарт: базовый";
+    $("factory-reset").disabled =
+      !hasCustom &&
+      JSON.stringify(currentAppearance()) ===
+        JSON.stringify(S.APPEARANCE_DEFAULTS) &&
+      JSON.stringify(currentPrefs()) ===
+        JSON.stringify(S.POPUP_PREFS_DEFAULTS);
+  }
+
   async function rpc(command, data = {}) {
     const r = await chrome.runtime.sendMessage({ type: "rpc", command, data });
     if (!r?.ok) throw Error(r?.error || "Нет связи с помощником");
@@ -71,6 +96,7 @@
   }
   function iconButton(icon, label, fn) {
     const b = document.createElement("button");
+    b.type = "button";
     b.className = "quiet icon-button";
     b.title = label;
     b.setAttribute("aria-label", label);
@@ -137,9 +163,11 @@
     body.className = "job-copy";
     const title = document.createElement("div");
     title.className = "job-title";
-    title.textContent =
+    const fullTitle =
       String(j.sequence).padStart(3, "0") + " · " + (j.title || "Изображение");
-    title.title = title.textContent;
+    title.textContent = Q.middleTruncate(fullTitle, 32);
+    title.title = fullTitle;
+    title.dataset.fullTitle = fullTitle;
     const detail = document.createElement("div");
     detail.className = "job-detail";
     let text = j.error || labels[j.status] || j.status;
@@ -160,6 +188,16 @@
     body.append(title, detail);
     const actions = document.createElement("div");
     actions.className = "job-actions";
+    if (j.error)
+      actions.append(
+        iconButton("copy", "Скопировать ошибку", async () => {
+          const ok = await STFDiagnostics.copy(
+            `${fullTitle}: ${j.error}`,
+            $("report-fallback"),
+          );
+          toast(ok ? "Текст ошибки скопирован" : "Нажмите Ctrl+C");
+        }),
+      );
     if (j.hasSource)
       actions.append(
         iconButton("link", "Открыть источник", () => openSource(j.id)),
@@ -329,7 +367,7 @@
     if (pause.getAttribute("aria-label") !== label) {
       pause.replaceChildren(I.create(s.paused ? "play" : "pause"));
       pause.setAttribute("aria-label", label);
-      pause.title = label;
+      pause.title = label + " (Alt+Shift+P)";
     }
     pause.setAttribute("aria-pressed", String(!!s.paused));
     $("jobs").classList.remove("job-list-stale");
@@ -411,9 +449,225 @@
       d.addEventListener("close", () => resolve(d.returnValue === "confirm"), {
         once: true,
       });
-      d.showModal();
+      if (typeof d.showModal === "function") d.showModal();
+      else resolve(true);
     });
   }
+
+  // Controls binding (Strict semantics: Segmented Radio, Switch, Slider + Exact Input, Color Popover)
+  I.mount();
+
+  const themeGroup = S.bindSegmented($("theme-group"), {
+    value: appearance.theme,
+    onChange: () => handleLiveChange(true),
+  });
+  const densityGroup = S.bindSegmented($("density-group"), {
+    value: appearance.density,
+    onChange: () => handleLiveChange(true),
+  });
+  const reduceMotionSwitch = S.bindSwitch($("reduceMotion"), {
+    checked: appearance.reduceMotion,
+    onChange: () => handleLiveChange(true),
+  });
+  const pageFeedbackSwitch = S.bindSwitch($("pageFeedback"), {
+    checked: prefs.pageFeedback,
+    onChange: () => handleLiveChange(true),
+  });
+  const sysNotifySwitch = S.bindSwitch($("systemNotifications"), {
+    checked: prefs.systemNotifications,
+    onChange: () => handleLiveChange(true),
+  });
+
+  const sliderConfigs = [
+    {
+      key: "uiScale",
+      target: "appearance",
+      railMin: 85,
+      railMax: 125,
+      step: 5,
+      domainMin: 70,
+      domainMax: 160,
+      deferClickGeometry: true,
+      getDefault: () => getActiveAppearanceDefaults().uiScale,
+    },
+    {
+      key: "panelRadius",
+      target: "appearance",
+      railMin: 0,
+      railMax: 16,
+      step: 1,
+      domainMin: 0,
+      domainMax: 32,
+      getDefault: () => getActiveAppearanceDefaults().panelRadius,
+    },
+    {
+      key: "popupWidth",
+      target: "prefs",
+      railMin: 320,
+      railMax: 560,
+      step: 8,
+      domainMin: 320,
+      domainMax: 780,
+      deferClickGeometry: true,
+      getDefault: () => getActivePrefsDefaults().popupWidth,
+    },
+    {
+      key: "thumbSize",
+      target: "prefs",
+      railMin: 32,
+      railMax: 72,
+      step: 2,
+      domainMin: 24,
+      domainMax: 96,
+      getDefault: () => getActivePrefsDefaults().thumbSize,
+    },
+    {
+      key: "pollMs",
+      target: "prefs",
+      railMin: 1000,
+      railMax: 6000,
+      step: 500,
+      domainMin: 500,
+      domainMax: 30000,
+      getDefault: () => getActivePrefsDefaults().pollMs,
+    },
+  ];
+  const sliders = {};
+  for (const cfg of sliderConfigs) {
+    sliders[cfg.key] = S.bindSliderPair({
+      rangeEl: $(cfg.key + "-range"),
+      numberEl: $(cfg.key),
+      resetEl: $(cfg.key + "-reset"),
+      badgeEl: $(cfg.key + "-badge"),
+      errorEl: $(cfg.key + "-error"),
+      railMin: cfg.railMin,
+      railMax: cfg.railMax,
+      step: cfg.step,
+      domainMin: cfg.domainMin,
+      domainMax: cfg.domainMax,
+      deferClickGeometry: !!cfg.deferClickGeometry,
+      getDefault: cfg.getDefault,
+      onPreview: () => applyLivePreview(),
+      onCommit: (_val, meta) => {
+        if (meta?.reset) commitSettings("Сброшено к стандарту");
+        else scheduleAutosave();
+      },
+    });
+  }
+
+  const accentControl = S.bindColorControl({
+    swatchEl: $("accentColor-swatch"),
+    inputEl: $("accentColor"),
+    resetEl: $("accentColor-reset"),
+    allowAuto: true,
+    presets: [
+      { value: "auto", label: "Авто (монохром)" },
+      { value: "#3b6de8", label: "Синий Figma" },
+      { value: "#157f50", label: "Изумрудный" },
+      { value: "#b4690e", label: "Янтарный" },
+      { value: "#7c3aed", label: "Фиолетовый" },
+      { value: "#c02a20", label: "Коралловый" },
+    ],
+    getDefault: () => getActiveAppearanceDefaults().accentColor,
+    onPreview: () => applyLivePreview(),
+    onCommit: () => commitSettings(),
+  });
+
+  function currentAppearance() {
+    return S.normalizeAppearance({
+      theme: themeGroup.getValue(),
+      density: densityGroup.getValue(),
+      uiScale: sliders.uiScale.getValue(),
+      panelRadius: sliders.panelRadius.getValue(),
+      accentColor: accentControl.getValue(),
+      reduceMotion: reduceMotionSwitch.isChecked(),
+    });
+  }
+  function currentPrefs() {
+    return S.normalizePopupPrefs({
+      popupWidth: sliders.popupWidth.getValue(),
+      thumbSize: sliders.thumbSize.getValue(),
+      pollMs: sliders.pollMs.getValue(),
+      pageFeedback: pageFeedbackSwitch.isChecked(),
+      systemNotifications: sysNotifySwitch.isChecked(),
+    });
+  }
+  function applyLivePreview() {
+    const a = currentAppearance(),
+      p = currentPrefs();
+    S.applyAppearance(document, a, p);
+    setSaveState("dirty", "Предпросмотр…");
+    updateDefaultsBadge();
+  }
+  function restartPollTimer() {
+    clearInterval(pollTimer);
+    pollTimer = setInterval(() => {
+      if (!document.hidden && !busy) refresh();
+    }, prefs.pollMs);
+  }
+  function loadIntoControls(nextA, nextP) {
+    const a = S.normalizeAppearance(nextA),
+      p = S.normalizePopupPrefs(nextP);
+    themeGroup.setValue(a.theme);
+    densityGroup.setValue(a.density);
+    sliders.uiScale.setValue(a.uiScale);
+    sliders.panelRadius.setValue(a.panelRadius);
+    accentControl.setValue(a.accentColor);
+    reduceMotionSwitch.setChecked(a.reduceMotion);
+    sliders.popupWidth.setValue(p.popupWidth);
+    sliders.thumbSize.setValue(p.thumbSize);
+    sliders.pollMs.setValue(p.pollMs);
+    pageFeedbackSwitch.setChecked(p.pageFeedback);
+    sysNotifySwitch.setChecked(p.systemNotifications);
+    S.applyAppearance(document, a, p);
+    updateDefaultsBadge();
+  }
+  function refreshResetButtons() {
+    for (const key of Object.keys(sliders)) sliders[key].refreshDefaultState();
+    accentControl.refreshDefaultState();
+    updateDefaultsBadge();
+  }
+
+  async function commitSettings(message = "", nextCustomDefaults = undefined) {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = 0;
+    const mySeq = ++saveSeq;
+    const nextA = currentAppearance(),
+      nextP = currentPrefs();
+    const payload = { appearance: nextA, preferences: nextP };
+    if (nextCustomDefaults !== undefined) {
+      payload.customDefaults = nextCustomDefaults;
+    }
+    setSaveState("saving", "Сохранение…");
+    try {
+      await chrome.storage.local.set(payload);
+      if (mySeq !== saveSeq) return;
+      appearance = nextA;
+      prefs = nextP;
+      if (nextCustomDefaults !== undefined) customDefaults = nextCustomDefaults;
+      restartPollTimer();
+      setSaveState("saved", "Сохранено");
+      refreshResetButtons();
+      if (message) toast(message);
+    } catch (e) {
+      if (mySeq !== saveSeq) return;
+      setSaveState("error", "Ошибка сохранения");
+      error("Настройки не сохранились: " + e.message);
+    }
+  }
+  function scheduleAutosave() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => {
+      autosaveTimer = 0;
+      commitSettings();
+    }, 300);
+  }
+  function handleLiveChange(immediate = false) {
+    applyLivePreview();
+    if (immediate) commitSettings();
+    else scheduleAutosave();
+  }
+
   const openSetup = () =>
     chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
   $("open-setup").onclick =
@@ -423,14 +677,27 @@
   $("copy-report").onclick = async () => {
     let diagnostic = { helper: STFDiagnostics.summary(lastStatus), events: [] };
     try {
-      const r = await chrome.runtime.sendMessage({type:"diagnostics"});
+      const r = await chrome.runtime.sendMessage({ type: "diagnostics" });
       if (r?.ok) diagnostic = r.data;
-    } catch (e) { diagnostic.helperError = STFDiagnostics.clean(e.message); }
-    const report = STFDiagnostics.report("browser-popup", chrome.runtime.getManifest().version, {
-      browser: navigator.userAgent, helper: diagnostic.helper, helperError: diagnostic.helperError || "",
-    }, diagnostic.events);
+    } catch (e) {
+      diagnostic.helperError = STFDiagnostics.clean(e.message);
+    }
+    const report = STFDiagnostics.report(
+      "browser-popup",
+      chrome.runtime.getManifest().version,
+      {
+        browser: navigator.userAgent,
+        helper: diagnostic.helper,
+        helperError: diagnostic.helperError || "",
+      },
+      diagnostic.events,
+    );
     const ok = await STFDiagnostics.copy(report, $("report-fallback"));
-    toast(ok ? "Диагностика скопирована" : "Нажмите Ctrl+C, чтобы скопировать диагностику");
+    toast(
+      ok
+        ? "Диагностика скопирована"
+        : "Нажмите Ctrl+C, чтобы скопировать диагностику",
+    );
   };
   $("refresh").onclick = refresh;
   $("pause-queue").onclick = () => {
@@ -490,6 +757,14 @@
         t.tabIndex = on ? 0 : -1;
         $(t.dataset.tab + "-panel").hidden = !on;
       }
+      if (b.dataset.tab === "settings") {
+        baselineSnapshot = {
+          appearance: { ...appearance },
+          preferences: { ...prefs },
+        };
+      }
+      const mainEl = document.querySelector("main");
+      if (mainEl) mainEl.scrollTop = 0;
     };
     b.onkeydown = (e) => {
       if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
@@ -505,6 +780,18 @@
       }
     };
   }
+  document.addEventListener("keydown", (e) => {
+    if (
+      e.key === "/" &&
+      !["INPUT", "TEXTAREA", "SELECT"].includes(
+        document.activeElement?.tagName,
+      ) &&
+      !$("queue-panel").hidden
+    ) {
+      e.preventDefault();
+      $("search").focus();
+    }
+  });
   $("copy-pairing").onclick = async () => {
     try {
       if (!online || !lastStatus?.pairingToken)
@@ -524,42 +811,171 @@
     chrome.runtime.sendMessage({ type: "capture-area" }).catch(() => {});
     window.close();
   };
-  const current = () =>
-    normalize({ theme: $("theme").value, density: $("density").value });
-  const restore = () => {
-    $("theme").value = appearance.theme;
-    $("density").value = appearance.density;
-    apply(appearance);
+
+  $("save-appearance").onclick = () => commitSettings("Вид панели сохранён");
+  $("revert-appearance").onclick = () => {
+    const base = baselineSnapshot || { appearance, preferences: prefs };
+    loadIntoControls(base.appearance, base.preferences);
+    commitSettings("Изменения отменены");
   };
-  $("theme").onchange = $("density").onchange = () => apply(current());
-  $("save-appearance").onclick = async () => {
+  $("reset-appearance").onclick = () => {
+    loadIntoControls(
+      getActiveAppearanceDefaults(),
+      getActivePrefsDefaults(),
+    );
+    setSaveState("dirty", "Предпросмотр…");
+  };
+  $("promote-defaults").onclick = () => {
+    const nextDefaults = {
+      appearance: currentAppearance(),
+      preferences: currentPrefs(),
+    };
+    commitSettings("Текущие настройки сохранены как стандарт", nextDefaults);
+  };
+  $("factory-reset").onclick = () => {
+    loadIntoControls(S.APPEARANCE_DEFAULTS, S.POPUP_PREFS_DEFAULTS);
+    commitSettings("Восстановлены заводские настройки", null);
+  };
+
+  $("copy-settings").onclick = async () => {
+    const dirty = $("appearance-save-state").dataset.state !== "saved";
+    const snap = S.createSnapshot({
+      surface: "browser-popup",
+      scope: "all",
+      state: dirty ? "preview" : "saved",
+      appearance: currentAppearance(),
+      preferences: currentPrefs(),
+    });
+    const ok = await STFDiagnostics.copy(
+      JSON.stringify(snap, null, 2),
+      $("report-fallback"),
+    );
+    toast(
+      ok ? "Снимок настроек скопирован" : "Нажмите Ctrl+C для копирования",
+    );
+  };
+  $("export-settings").onclick = () => {
+    const snap = S.createSnapshot({
+      surface: "browser-popup",
+      scope: "all",
+      state: "saved",
+      appearance: currentAppearance(),
+      preferences: currentPrefs(),
+    });
+    const blob = new Blob([JSON.stringify(snap, null, 2)], {
+        type: "application/json",
+      }),
+      a = document.createElement("a"),
+      url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = "send-to-figma-popup-settings.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  function validateImportInput() {
+    const raw = $("import-json").value.trim();
+    const status = $("import-status");
+    if (!raw) {
+      status.hidden = true;
+      $("import-apply").disabled = true;
+      return null;
+    }
+    const parsed = S.parseSnapshot(raw);
+    status.hidden = false;
+    if (!parsed.ok) {
+      status.className = "notice error";
+      status.textContent = parsed.error;
+      $("import-apply").disabled = true;
+      return null;
+    }
+    const found = [];
+    if (parsed.sections.appearance) found.push("Вид");
+    if (parsed.sections.preferences) found.push("Поведение");
+    if (parsed.sections.layout && !parsed.sections.appearance && !parsed.sections.preferences) {
+      status.className = "notice error";
+      status.textContent =
+        "Этот снимок содержит только «Раскладку» Figma. Вставьте его в плагине Figma.";
+      $("import-apply").disabled = true;
+      return null;
+    }
+    status.className = "notice";
+    status.textContent =
+      "Готово к применению: " +
+      found.join(", ") +
+      (parsed.sections.layout ? " (секция layout будет пропущена)" : "");
+    $("import-apply").disabled = false;
+    return parsed;
+  }
+  $("open-import-settings").onclick = () => {
+    $("import-json").value = "";
+    $("import-as-default").checked = false;
+    validateImportInput();
+    const d = $("import-dialog");
+    if (typeof d.showModal === "function") d.showModal();
+    else d.setAttribute("open", "");
+    $("import-json").focus();
+  };
+  $("import-json").oninput = validateImportInput;
+  $("import-load-file").onclick = () => $("settings-file").click();
+  $("settings-file").onchange = async () => {
     try {
-      const next = current();
-      await chrome.storage.local.set({ appearance: next });
-      appearance = next;
-      toast("Вид панели сохранён");
+      const f = $("settings-file").files[0];
+      if (!f) return;
+      if (f.size > 20000) throw Error("Файл настроек слишком большой");
+      $("import-json").value = await f.text();
+      validateImportInput();
     } catch (e) {
-      error("Настройки не сохранились: " + e.message);
+      error(e.message);
+    } finally {
+      $("settings-file").value = "";
     }
   };
-  $("revert-appearance").onclick = restore;
-  $("reset-appearance").onclick = () => {
-    $("theme").value = "system";
-    $("density").value = "compact";
-    apply(current());
+  $("import-cancel").onclick = () => $("import-dialog").close?.();
+  $("import-apply").onclick = async () => {
+    const parsed = validateImportInput();
+    if (!parsed) return;
+    const nextA = parsed.sections.appearance || currentAppearance();
+    const nextP = parsed.sections.preferences || currentPrefs();
+    const promote = $("import-as-default").checked;
+    const nextDefaults = promote
+      ? {
+          appearance: parsed.sections.appearance || getActiveAppearanceDefaults(),
+          preferences: parsed.sections.preferences || getActivePrefsDefaults(),
+        }
+      : undefined;
+    loadIntoControls(nextA, nextP);
+    $("import-dialog").close?.();
+    await commitSettings(
+      promote ? "Настройки импортированы и сохранены как стандарт" : "Настройки применены",
+      nextDefaults,
+    );
   };
+
   chrome.storage.local
-    .get("appearance")
+    .get(["appearance", "preferences", "customDefaults"])
     .then((v) => {
-      appearance = normalize(v.appearance);
-      restore();
+      customDefaults =
+        v?.customDefaults && typeof v.customDefaults === "object"
+          ? v.customDefaults
+          : null;
+      appearance = S.normalizeAppearance(
+        v?.appearance,
+        getActiveAppearanceDefaults(),
+      );
+      prefs = S.normalizePopupPrefs(v?.preferences, getActivePrefsDefaults());
+      loadIntoControls(appearance, prefs);
+      baselineSnapshot = {
+        appearance: { ...appearance },
+        preferences: { ...prefs },
+      };
+      setSaveState("saved", "Сохранено");
+      restartPollTimer();
     })
     .catch(() => {});
-  I.mount();
+
   refresh();
-  const pollTimer = setInterval(() => {
-    if (!document.hidden && !busy) refresh();
-  }, 2500);
+  restartPollTimer();
   const onVisibilityChange = () => {
     if (!document.hidden) refresh();
   };
@@ -567,6 +983,8 @@
   window.addEventListener("pagehide", () => {
     clearInterval(pollTimer);
     clearTimeout(toastTimer);
+    clearTimeout(autosaveTimer);
+    accentControl.close();
     document.removeEventListener("visibilitychange", onVisibilityChange);
   });
 })();
