@@ -21,8 +21,11 @@
     initialized = false,
     phase = "initializing",
     helperStatus = null,
-    commandTimer = null;
-  const events = [];
+    commandTimer = null,
+    initTimer = null,
+    lastPreviewTiles = "";
+  const events = [],
+    tabButtons = [...document.querySelectorAll("[data-tab]")];
   function record(stage, message = "") {
     events.push(D.event(stage, message));
     if (events.length > 30) events.shift();
@@ -134,14 +137,18 @@
       Object.keys(presets).find((k) =>
         Object.entries(presets[k]).every(([key, value]) => l[key] === value),
       ) || "custom";
-    p.style.gridTemplateColumns = `repeat(${Math.min(l.columns, 8)},minmax(0,1fr))`;
-    p.replaceChildren();
-    for (let i = 0; i < Math.min(12, l.columns * 2); i++) {
-      const n = document.createElement("div");
-      n.className = "tile";
-      n.style.borderRadius = Math.min(l.radius, 16) + "px";
-      n.textContent = String(i + 1).padStart(2, "0");
-      p.append(n);
+    const tileKey = `${Math.min(l.columns, 8)}:${Math.min(l.radius, 16)}`;
+    if (tileKey !== lastPreviewTiles) {
+      lastPreviewTiles = tileKey;
+      p.style.gridTemplateColumns = `repeat(${Math.min(l.columns, 8)},minmax(0,1fr))`;
+      p.replaceChildren();
+      for (let i = 0; i < Math.min(12, l.columns * 2); i++) {
+        const n = document.createElement("div");
+        n.className = "tile";
+        n.style.borderRadius = Math.min(l.radius, 16) + "px";
+        n.textContent = String(i + 1).padStart(2, "0");
+        p.append(n);
+      }
     }
   }
   function showTarget() {
@@ -330,6 +337,7 @@
     record("host.reply." + m.type);
     if (m.type === "init") {
       if (!m.settings || !m.settings.layout || !m.settings.appearance) return;
+      clearTimeout(initTimer);
       hostReady = true;
       settings = m.settings;
       target = m.target;
@@ -418,34 +426,33 @@
       error(m.error);
     }
   };
-  document.querySelectorAll("[data-tab]").forEach((b) => {
+  for (const b of tabButtons) {
     b.onclick = () => {
-      document.querySelectorAll("[data-tab]").forEach((t) => {
+      for (const t of tabButtons) {
         const active = t === b;
         t.setAttribute("aria-selected", String(active));
         t.tabIndex = active ? 0 : -1;
         $(t.dataset.tab + "-panel").hidden = !active;
-      });
+      }
     };
     b.onkeydown = (e) => {
       if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
         e.preventDefault();
-        const tabs = [...document.querySelectorAll("[data-tab]")],
-          i = tabs.indexOf(b),
+        const i = tabButtons.indexOf(b),
           next =
             e.key === "Home"
-              ? tabs[0]
+              ? tabButtons[0]
               : e.key === "End"
-                ? tabs[tabs.length - 1]
-                : tabs[
-                    (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) %
-                      tabs.length
+                ? tabButtons[tabButtons.length - 1]
+                : tabButtons[
+                    (i + (e.key === "ArrowRight" ? 1 : tabButtons.length - 1)) %
+                      tabButtons.length
                   ];
         next.click();
         next.focus();
       }
     };
-  });
+  }
   $("start").onclick = () => { if (!starting) enabled ? stop() : begin("restore"); };
   $("new-collection").onclick = () => { if (starting || imports.size > 0) return; stop(); begin("new"); };
   $("selected-collection").onclick = () => { if (starting || imports.size > 0) return; stop(); begin("selected"); };
@@ -573,16 +580,28 @@
   };
   window.addEventListener("error", e => error("Ошибка панели: " + D.clean(e.message)));
   window.addEventListener("unhandledrejection", e => error("Ошибка действия: " + D.clean(e.reason?.message || e.reason)));
-  setTimeout(() => {
+  initTimer = setTimeout(() => {
     if (hostReady) return;
     phase = "host-unavailable";
     error("Панель не получила ответ Figma. Перезапустите плагин после обновления. Нажмите «Диагностика», если ошибка повторится.");
     state("Нет ответа от Figma");
   }, 6000);
-  setInterval(() => {
+  const statusTimer = setInterval(() => {
     if (socket?.readyState === WebSocket.OPEN)
       socket.send(JSON.stringify({ type: "status" }));
   }, 3000);
+  window.addEventListener("pagehide", () => {
+    clearTimeout(initTimer);
+    clearInterval(statusTimer);
+    clearTimeout(retryTimer);
+    clearTimeout(toastTimer);
+    clearTimeout(commandTimer);
+    if (socket) {
+      socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
+      socket.close();
+      socket = null;
+    }
+  });
   loadForms();
   send({ type: "init" });
 })();

@@ -157,12 +157,26 @@
         box = shadow.querySelector(".box");
       let start = null,
         rect = null,
+        moveRaf = 0,
         settled = false;
       const timeout = setTimeout(
         () => finish(null, Error("Выделение отменено по тайм-ауту")),
         60000,
       );
+      function cancelMoveFrame() {
+        if (moveRaf) {
+          cancelAnimationFrame(moveRaf);
+          moveRaf = 0;
+        }
+      }
+      function paintBox() {
+        moveRaf = 0;
+        if (!start || !rect) return;
+        box.dataset.size = Math.round(rect.width) + " × " + Math.round(rect.height);
+        box.style.cssText = `display:block;left:${rect.x}px;top:${rect.y}px;width:${rect.width}px;height:${rect.height}px`;
+      }
       function cleanup() {
+        cancelMoveFrame();
         clearTimeout(timeout);
         host.remove();
         document.removeEventListener("keydown", key, true);
@@ -209,12 +223,12 @@
           width: Math.abs(start.x - e.clientX),
           height: Math.abs(start.y - e.clientY),
         };
-        box.dataset.size = Math.round(rect.width) + " × " + Math.round(rect.height);
-        box.style.cssText = `display:block;left:${rect.x}px;top:${rect.y}px;width:${rect.width}px;height:${rect.height}px`;
+        if (!moveRaf) moveRaf = requestAnimationFrame(paintBox);
       };
       veil.onpointerup = (e) => {
         if (!start) return;
         e.preventDefault();
+        cancelMoveFrame();
         if (!rect || rect.width < 3 || rect.height < 3) {
           start = null;
           veil.classList.remove("dragging");
@@ -224,6 +238,7 @@
         finish(rect);
       };
       veil.onpointercancel = () => {
+        cancelMoveFrame();
         start = null;
         rect = null;
         veil.classList.remove("dragging");

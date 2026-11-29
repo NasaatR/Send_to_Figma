@@ -16,8 +16,12 @@
     destinationKey = "";
   const rows = new Map(),
     previews = new Map(),
-    previewQueue = [];
-  let previewActive = 0;
+    previewQueue = [],
+    filterButtons = [...document.querySelectorAll("[data-filter]")],
+    tabButtons = [...document.querySelectorAll("[data-tab]")];
+  let previewActive = 0,
+    emptyKey = "",
+    emptyNode = null;
   const labels = {
     queued: "Ждёт подготовки",
     capturing: "Подготовка изображения",
@@ -185,33 +189,42 @@
         entry.node.remove();
         rows.delete(id);
       }
-    list.querySelector(".empty")?.remove();
     if (!visible.length) {
-      const e = document.createElement("div");
-      e.className = "empty";
-      e.append(
-        I.create(query ? "search" : group === "failed" ? "check" : "image"),
-      );
-      const title = document.createElement("strong");
-      title.textContent = query
-        ? "Ничего не найдено"
-        : group === "failed"
-          ? "Ошибок нет"
-          : group === "history"
-            ? "История пока пуста"
+      const nextEmptyKey = query ? "search" : group;
+      if (emptyKey !== nextEmptyKey || !emptyNode || !emptyNode.isConnected) {
+        emptyNode?.remove();
+        const e = document.createElement("div");
+        e.className = "empty";
+        e.append(
+          I.create(query ? "search" : group === "failed" ? "check" : "image"),
+        );
+        const title = document.createElement("strong");
+        title.textContent = query
+          ? "Ничего не найдено"
+          : group === "failed"
+            ? "Ошибок нет"
+            : group === "history"
+              ? "История пока пуста"
+              : group === "active"
+                ? "Очередь пуста"
+                : "Собирай изображения в Figma";
+        const hint = document.createElement("span");
+        hint.textContent = query
+          ? "Попробуй другое название."
+          : group === "all"
+            ? "ПКМ по картинке → Отправить в Figma"
             : group === "active"
-              ? "Очередь пуста"
-              : "Собирай изображения в Figma";
-      const hint = document.createElement("span");
-      hint.textContent = query
-        ? "Попробуй другое название."
-        : group === "all"
-          ? "ПКМ по картинке → Отправить в Figma"
-          : group === "active"
-            ? "Новые изображения появятся здесь."
-            : "Здесь будут соответствующие отправления.";
-      e.append(title, hint);
-      list.append(e);
+              ? "Новые изображения появятся здесь."
+              : "Здесь будут соответствующие отправления.";
+        e.append(title, hint);
+        list.append(e);
+        emptyNode = e;
+        emptyKey = nextEmptyKey;
+      }
+    } else if (emptyNode) {
+      emptyNode.remove();
+      emptyNode = null;
+      emptyKey = "";
     }
     let cursor = list.firstElementChild;
     for (const j of visible) {
@@ -234,11 +247,8 @@
     }
     const keep = new Set(lastStatus.jobs.map((j) => j.id));
     for (const id of previews.keys()) if (!keep.has(id)) previews.delete(id);
-    document
-      .querySelectorAll("[data-filter]")
-      .forEach((b) =>
-        b.setAttribute("aria-pressed", String(b.dataset.filter === group)),
-      );
+    for (const b of filterButtons)
+      b.setAttribute("aria-pressed", String(b.dataset.filter === group));
     $("retry-failed").hidden = !Q.retryIDs(lastStatus.jobs).length;
     $("cancel-waiting").hidden =
       group !== "active" || !Q.cancelIDs(lastStatus.jobs).length;
@@ -257,13 +267,17 @@
     updateDisabled();
   }
   function updateDisabled() {
-    for (const el of document.querySelectorAll(
-      "#jobs button,#retry-failed,#cancel-waiting,#clear-history",
-    ))
-      el.disabled = busy || !online;
-    $("pause-queue").disabled = busy || !online;
-    $("destination").disabled =
-      busy || !online || !lastStatus?.receivers.length;
+    const disabled = busy || !online;
+    for (const entry of rows.values()) {
+      const actions = entry.node.lastElementChild;
+      if (actions)
+        for (const el of actions.children) el.disabled = disabled;
+    }
+    $("retry-failed").disabled = disabled;
+    $("cancel-waiting").disabled = disabled;
+    $("clear-history").disabled = disabled;
+    $("pause-queue").disabled = disabled;
+    $("destination").disabled = disabled || !lastStatus?.receivers.length;
   }
   function render(s) {
     lastStatus = s;
@@ -425,13 +439,11 @@
   };
   $("destination").onchange = () =>
     action("destination", { targetId: $("destination").value });
-  document.querySelectorAll("[data-filter]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        group = b.dataset.filter;
-        renderList();
-      }),
-  );
+  for (const b of filterButtons)
+    b.onclick = () => {
+      group = b.dataset.filter;
+      renderList();
+    };
   $("search").oninput = () => {
     query = $("search").value;
     renderList();
@@ -470,30 +482,29 @@
     )
       action("batch", { operation: "clear_history" });
   };
-  document.querySelectorAll("[data-tab]").forEach((b) => {
+  for (const b of tabButtons) {
     b.onclick = () => {
-      document.querySelectorAll("[data-tab]").forEach((t) => {
+      for (const t of tabButtons) {
         const on = t === b;
         t.setAttribute("aria-selected", String(on));
         t.tabIndex = on ? 0 : -1;
         $(t.dataset.tab + "-panel").hidden = !on;
-      });
+      }
     };
     b.onkeydown = (e) => {
       if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
         e.preventDefault();
-        const tabs = [...document.querySelectorAll("[data-tab]")];
         const next =
           e.key === "Home"
-            ? tabs[0]
+            ? tabButtons[0]
             : e.key === "End"
-              ? tabs[tabs.length - 1]
-              : tabs.find((t) => t !== b);
+              ? tabButtons[tabButtons.length - 1]
+              : tabButtons.find((t) => t !== b);
         next.click();
         next.focus();
       }
     };
-  });
+  }
   $("copy-pairing").onclick = async () => {
     try {
       if (!online || !lastStatus?.pairingToken)
@@ -546,10 +557,16 @@
     .catch(() => {});
   I.mount();
   refresh();
-  setInterval(() => {
+  const pollTimer = setInterval(() => {
     if (!document.hidden && !busy) refresh();
   }, 2500);
-  document.addEventListener("visibilitychange", () => {
+  const onVisibilityChange = () => {
     if (!document.hidden) refresh();
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("pagehide", () => {
+    clearInterval(pollTimer);
+    clearTimeout(toastTimer);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
   });
 })();

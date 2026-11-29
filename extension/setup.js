@@ -163,10 +163,16 @@
     })
     .catch(() => {});
   refresh();
-  setInterval(() => {
+  const pollTimer = setInterval(() => {
     if (!document.hidden) refresh();
   }, 2000);
-  document.addEventListener("visibilitychange", () => {
+  const onVisibilityChange = () => {
     if (!document.hidden) refresh();
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("pagehide", () => {
+    clearInterval(pollTimer);
+    clearTimeout(toastTimer);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
   });
 })();

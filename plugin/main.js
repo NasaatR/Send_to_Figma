@@ -15,10 +15,22 @@
     pairingToken: "",
   };
   let frame = null,
-    serial = Promise.resolve();
+    serial = Promise.resolve(),
+    captionFontPromise = null;
   const channel = uid() + uid();
   const installationToken = "__STF_INSTALL_TOKEN__";
   const post = (m) => figma.ui.postMessage({ ...m, channel });
+  function ensureCaptionFont() {
+    if (!captionFontPromise) {
+      captionFontPromise = figma
+        .loadFontAsync({ family: "Inter", style: "Regular" })
+        .catch((e) => {
+          captionFontPromise = null;
+          throw e;
+        });
+    }
+    return captionFontPromise;
+  }
   function uid() {
     return (
       "collection-" +
@@ -32,17 +44,16 @@
       (n) => n.type === "FRAME" && n.getPluginData(K.job),
     );
   }
-  function ordered(f) {
+  function orderedEntries(f) {
     return managed(f)
       .map((node) => {
-        let sequence = 0;
+        let meta = null;
         try {
-          sequence = JSON.parse(node.getPluginData(K.meta)).sequence || 0;
+          meta = JSON.parse(node.getPluginData(K.meta));
         } catch {}
-        return { node, sequence };
+        return { node, meta, sequence: (meta && meta.sequence) || 0 };
       })
-      .sort((a, b) => a.sequence - b.sequence)
-      .map((entry) => entry.node);
+      .sort((a, b) => a.sequence - b.sequence);
   }
   function targetInfo() {
     return frame && !frame.removed
@@ -123,19 +134,16 @@
   function resizeCollection() {
     const children = frame.children;
     const p = settings.layout.padding;
-    frame.resize(
-      Math.max(120, ...children.map((n) => n.x + n.width + p)),
-      Math.max(80, ...children.map((n) => n.y + n.height + p)),
-    );
-  }
-  function dims(card) {
-    let m;
-    try {
-      m = JSON.parse(card.getPluginData(K.meta));
-    } catch {
-      throw Error("Данные карточки повреждены");
+    let maxRight = 120,
+      maxBottom = 80;
+    for (let i = 0; i < children.length; i++) {
+      const n = children[i],
+        right = n.x + n.width + p,
+        bottom = n.y + n.height + p;
+      if (right > maxRight) maxRight = right;
+      if (bottom > maxBottom) maxBottom = bottom;
     }
-    return { width: m.width, height: m.height };
+    frame.resize(maxRight, maxBottom);
   }
   async function positionCard(card, slot, job) {
     card.x = slot.x;
@@ -156,7 +164,7 @@
     );
     const oldText = card.children.find((n) => n.type === "TEXT");
     if (settings.layout.captions) {
-      await figma.loadFontAsync({ family: "Inter", style: "Regular" });
+      await ensureCaptionFont();
       const text = oldText || figma.createText();
       if (!oldText) card.appendChild(text);
       text.fontName = { family: "Inter", style: "Regular" };
@@ -270,21 +278,23 @@
   async function reflow() {
     if (!frame || frame.removed) throw Error("Сначала выберите коллекцию");
     unlocked(frame);
-    const cards = ordered(frame);
-    for (const c of cards) unlocked(c);
-    const slots = STFCore.reflow(cards.map(dims), settings.layout);
-    if (settings.layout.captions)
-      await figma.loadFontAsync({ family: "Inter", style: "Regular" });
-    for (let i = 0; i < cards.length; i++) {
-      await positionCard(
-        cards[i],
-        slots[i],
-        JSON.parse(cards[i].getPluginData(K.meta)),
-      );
+    const entries = orderedEntries(frame);
+    const dimensions = [];
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      unlocked(entry.node);
+      if (!entry.meta || typeof entry.meta !== "object")
+        throw Error("Данные карточки повреждены");
+      dimensions.push({ width: entry.meta.width, height: entry.meta.height });
+    }
+    const slots = STFCore.reflow(dimensions, settings.layout);
+    if (settings.layout.captions) await ensureCaptionFont();
+    for (let i = 0; i < entries.length; i++) {
+      await positionCard(entries[i].node, slots[i], entries[i].meta);
     }
     resizeCollection();
     figma.commitUndo();
-    post({ type: "reflowed", count: cards.length });
+    post({ type: "reflowed", count: entries.length });
   }
   async function handle(m) {
     if (!m || m.channel !== channel || typeof m.type !== "string") return;
@@ -354,14 +364,6 @@
       .catch((e) => post({ type: "error", error: e.message }));
     return serial;
   };
-  figma.on("selectionchange", () => {
-    const selected = figma.currentPage.selection[0];
-    post({
-      type: "selection",
-      usable: !!selected && ["FRAME", "SECTION"].includes(selected.type),
-      name: selected ? selected.name : "",
-    });
-  });
   serial = (async () => {
     if (/^[a-f0-9]{64}$/.test(installationToken)) settings.pairingToken = installationToken;
     try {

@@ -72,6 +72,14 @@ var STFCore = (function () {
       imageHeight: h,
     };
   }
+  function maxBottom(cards, padding) {
+    let bottom = padding;
+    for (let i = 0; i < cards.length; i++) {
+      const b = cards[i].y + cards[i].height;
+      if (b > bottom) bottom = b;
+    }
+    return bottom;
+  }
   function appendSlot(cards, dim, layout) {
     const l = normalizeLayout(layout),
       s = fit(dim, l);
@@ -97,7 +105,7 @@ var STFCore = (function () {
         x = l.padding + column * (l.width + l.gap);
         y = last.y;
       } else {
-        y = Math.max(l.padding, ...cards.map((c) => c.y + c.height)) + l.gap;
+        y = maxBottom(cards, l.padding) + l.gap;
       }
     }
     if (
@@ -110,16 +118,28 @@ var STFCore = (function () {
       )
     ) {
       x = l.padding;
-      y = Math.max(l.padding, ...cards.map((c) => c.y + c.height)) + l.gap;
+      y = maxBottom(cards, l.padding) + l.gap;
     }
     return { x, y, ...s };
   }
   function reflow(dimensions, layout) {
     const l = normalizeLayout(layout),
       result = [];
-    for (const d of dimensions) {
-      const s = appendSlot(result, d, l);
-      result.push(s);
+    let col = 0,
+      rowY = l.padding,
+      rowMaxBottom = l.padding;
+    for (let i = 0; i < dimensions.length; i++) {
+      const s = fit(dimensions[i], l),
+        x = l.padding + col * (l.width + l.gap),
+        y = rowY;
+      result.push({ x, y, ...s });
+      const bottom = y + s.height;
+      if (bottom > rowMaxBottom) rowMaxBottom = bottom;
+      col++;
+      if (col >= l.columns) {
+        col = 0;
+        rowY = rowMaxBottom + l.gap;
+      }
     }
     return result;
   }

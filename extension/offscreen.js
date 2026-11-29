@@ -25,10 +25,12 @@
     }
   }
   let normalizationTail = Promise.resolve();
+  const textDecoder = new TextDecoder(),
+    textEncoder = new TextEncoder();
   async function makePreview(decoded, source) {
+    const canvas = document.createElement("canvas");
     try {
-      const scale = Math.min(128 / source.width, 128 / source.height, 1),
-        canvas = document.createElement("canvas");
+      const scale = Math.min(128 / source.width, 128 / source.height, 1);
       canvas.width = Math.max(1, Math.round(source.width * scale));
       canvas.height = Math.max(1, Math.round(source.height * scale));
       const ctx = canvas.getContext("2d");
@@ -56,6 +58,8 @@
       );
     } catch {
       return "";
+    } finally {
+      canvas.width = canvas.height = 0;
     }
   }
   async function normalize(m) {
@@ -68,13 +72,13 @@
     // Preserve local paint/style resources; unsupported external rendering falls back to an explicit screenshot.
     if (
       hint === "image/svg+xml" ||
-      new TextDecoder()
-        .decode(bytes.slice(0, 200))
+      textDecoder
+        .decode(bytes.subarray(0, 200))
         .trim()
         .match(/^(?:<\?xml[^>]*>\s*)?<svg\b/i)
     ) {
       const svg = new DOMParser().parseFromString(
-        new TextDecoder().decode(bytes),
+        textDecoder.decode(bytes),
         "image/svg+xml",
       );
       if (svg.querySelector("parsererror")) throw Error("Некорректный SVG");
@@ -124,7 +128,7 @@
               "SVG использует внешние ресурсы. Используйте захват области",
             );
         }
-      bytes = new TextEncoder().encode(
+      bytes = textEncoder.encode(
         new XMLSerializer().serializeToString(svg.documentElement),
       );
       decodeMime = "image/svg+xml";
@@ -162,24 +166,29 @@
         captureMode: "original",
       };
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw Error("Не удалось подготовить изображение");
-    ctx.drawImage(
-      decoded,
-      source.x,
-      source.y,
-      source.width,
-      source.height,
-      0,
-      0,
-      width,
-      height,
-    );
-    const blob = await new Promise((resolve) =>
-      canvas.toBlob(resolve, "image/png"),
-    );
+    let blob;
+    try {
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw Error("Не удалось подготовить изображение");
+      ctx.drawImage(
+        decoded,
+        source.x,
+        source.y,
+        source.width,
+        source.height,
+        0,
+        0,
+        width,
+        height,
+      );
+      blob = await new Promise((resolve) =>
+        canvas.toBlob(resolve, "image/png"),
+      );
+    } finally {
+      canvas.width = canvas.height = 0;
+    }
     if (!blob) throw Error("Не удалось преобразовать изображение");
     if (blob.size > 20 * 1024 * 1024)
       throw Error("После преобразования изображение больше 20 МБ");
