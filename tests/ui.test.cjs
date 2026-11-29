@@ -796,3 +796,173 @@ test("plugin appearance autosave preserves unsaved layout draft and supports col
     p.dom.window.close();
   }
 });
+
+test("plugin compact HUD toggles cleanly, supports Alt+M, and auto-expands on errors", async () => {
+  const p = plugin();
+  try {
+    const d = p.w.document;
+    p.deliver({
+      type: "target",
+      target: { targetId: "col-1", label: "Design / Refs", count: 3 },
+    });
+    d.getElementById("toggle-compact").click();
+    assert.equal(d.documentElement.dataset.compact, "true");
+    assert.equal(d.getElementById("hud-bar").hidden, false);
+    assert.equal(d.getElementById("hud-target").textContent, "Design / Refs");
+    assert.equal(d.getElementById("hud-reveal").hidden, false);
+    assert.equal(d.getElementById("hud-reflow").hidden, false);
+    assert.equal(p.sends.at(-1).type, "ui-mode");
+    assert.equal(p.sends.at(-1).compact, true);
+
+    d.dispatchEvent(
+      new p.w.KeyboardEvent("keydown", { key: "m", code: "KeyM", altKey: true, bubbles: true }),
+    );
+    assert.equal(d.documentElement.dataset.compact, "false");
+    assert.equal(p.sends.at(-1).compact, false);
+
+    d.getElementById("toggle-compact").click();
+    assert.equal(d.documentElement.dataset.compact, "true");
+    p.deliver({ type: "error", error: "Коллекция или родительский слой заблокированы" });
+    assert.equal(d.documentElement.dataset.compact, "false");
+    assert.equal(d.getElementById("notice").hidden, false);
+    assert.ok(d.querySelector("#notice .notice-hint"));
+  } finally {
+    p.dom.window.close();
+  }
+});
+
+test("popup power-user keyboard shortcuts, error hints, row actions, and dynamic truncation", async () => {
+  const longName = "VeryLongArchitecturePortfolioReferenceShot_v03_final.png";
+  const p = await popup({
+    targetId: "col-1",
+    receivers: [{ targetId: "col-1", label: "Design / Refs" }],
+    pending: 1,
+    failed: 1,
+    queueBytes: 2048,
+    paused: false,
+    jobs: [
+      { id: "job-ready", sequence: 1, title: longName, status: "ready", size: 100 },
+      { id: "job-failed", sequence: 2, title: "Blocked", status: "failed", size: 100, error: "Коллекция заблокирована" },
+      { id: "job-done", sequence: 3, title: "Done", status: "done", size: 100 },
+    ],
+  });
+  try {
+    const d = p.w.document;
+    // Dynamic middle truncation expands when popupWidth increases
+    const shortTitle = d.querySelector("[data-id='job-ready'] .job-title").textContent;
+    assert.ok(shortTitle.length < longName.length);
+    assert.match(shortTitle, /\.png$/);
+
+    // Hint on failed job detail
+    assert.match(d.querySelector("[data-id='job-failed'] .job-detail").title, /Разблокируйте/);
+
+    // Filter shortcuts 2 (active), 3 (failed), 4 (history), 1 (all)
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "3", bubbles: true }));
+    assert.equal(d.querySelectorAll(".job").length, 1);
+    assert.equal(d.querySelector(".job").dataset.id, "job-failed");
+
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "1", bubbles: true }));
+    assert.equal(d.querySelectorAll(".job").length, 3);
+
+    // p toggles pause
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "p", code: "KeyP", bubbles: true }));
+    await wait();
+    assert.equal(p.requests.some((r) => r.command === "pause" && r.data.paused === true), true);
+
+    // ArrowDown navigates rows, Enter retries failed row, Delete cancels active row
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    assert.equal(d.activeElement.dataset.id, "job-ready");
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    assert.equal(d.activeElement.dataset.id, "job-failed");
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await wait();
+    assert.equal(p.requests.some((r) => r.command === "retry" && r.data.id === "job-failed"), true);
+
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    assert.equal(d.activeElement.dataset.id, "job-ready");
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    await wait();
+    assert.equal(p.requests.some((r) => r.command === "cancel" && r.data.id === "job-ready"), true);
+
+    // Widening popup reveals more characters in middle-truncated filename
+    d.getElementById("settings-tab").click();
+    d.getElementById("popupWidth").value = "680";
+    d.getElementById("popupWidth").dispatchEvent(new p.w.Event("input"));
+    d.getElementById("queue-tab").click();
+    const wideTitle = d.querySelector("[data-id='job-ready'] .job-title").textContent;
+    assert.ok(wideTitle.length > shortTitle.length);
+  } finally {
+    p.dom.window.close();
+  }
+});
+
+test("popup import pre-flight diff merge vs replace and color input Escape/Tab stress", async () => {
+  const p = await popup({
+    targetId: "",
+    pending: 0,
+    queueBytes: 0,
+    receivers: [],
+    jobs: [],
+  });
+  try {
+    const d = p.w.document;
+    d.getElementById("settings-tab").click();
+
+    // Set initial overrides: uiScale=135, accentColor via rgb(...)
+    d.getElementById("uiScale").value = "135";
+    d.getElementById("uiScale").dispatchEvent(new p.w.Event("input"));
+
+    const accentInput = d.getElementById("accentColor");
+    accentInput.value = "rgb(59, 109, 232)";
+    accentInput.dispatchEvent(new p.w.Event("input"));
+    accentInput.dispatchEvent(new p.w.Event("change"));
+    assert.equal(accentInput.value, "rgb(59, 109, 232)", "RGB format preserved after commit");
+
+    // Partial typing keeps aria-invalid=false; Escape reverts to valid committed color
+    accentInput.value = "#3b";
+    accentInput.dispatchEvent(new p.w.Event("input"));
+    assert.equal(accentInput.getAttribute("aria-invalid"), "false");
+    accentInput.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    assert.equal(accentInput.value, "rgb(59, 109, 232)");
+
+    // Open color popover and verify Tab wrap inside dialog
+    d.getElementById("accentColor-swatch").click();
+    const pop = d.querySelector(".color-popover");
+    assert.ok(pop);
+    const focusables = [...pop.querySelectorAll("button, input")].filter((el) => el.tabIndex >= 0);
+    focusables.at(-1).focus();
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    assert.equal(d.activeElement, focusables[0]);
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    assert.equal(d.querySelector(".color-popover"), null);
+
+    // Partial snapshot import in MERGE mode preserves uiScale=135 and accentColor=#3b6de8
+    d.getElementById("open-import-settings").click();
+    const partialSnap = JSON.stringify({
+      schemaVersion: 1,
+      appearance: { theme: "dark", panelRadius: 0 },
+    });
+    d.getElementById("import-json").value = partialSnap;
+    d.getElementById("import-json").dispatchEvent(new p.w.Event("input"));
+    assert.ok(d.querySelector("#import-status .diff-list"));
+    assert.match(d.getElementById("import-status").textContent, /изменится 2/);
+    d.getElementById("import-apply").click();
+    await wait();
+    assert.equal(d.documentElement.dataset.theme, "dark");
+    assert.equal(d.getElementById("panelRadius").value, "0");
+    assert.equal(d.getElementById("uiScale").value, "135");
+    assert.equal(d.getElementById("accentColor").value, "rgb(59, 109, 232)");
+
+    // Partial snapshot import in REPLACE mode resets omitted fields to defaults
+    d.getElementById("open-import-settings").click();
+    d.getElementById("import-json").value = partialSnap;
+    d.getElementById("import-replace").checked = true;
+    d.getElementById("import-replace").dispatchEvent(new p.w.Event("change"));
+    d.getElementById("import-apply").click();
+    await wait();
+    assert.equal(d.getElementById("uiScale").value, "100");
+    assert.equal(d.getElementById("accentColor").value, "auto");
+  } finally {
+    p.dom.window.close();
+  }
+});

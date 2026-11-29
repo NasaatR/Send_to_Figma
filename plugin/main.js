@@ -14,8 +14,27 @@
     appearance: STFCore.normalizeAppearance({}),
     layoutDefaults: null,
     appearanceDefaults: null,
+    compactPanel: false,
     pairingToken: "",
   };
+  function resizePanel(compact, appearance = settings.appearance, customHeight) {
+    if (typeof figma.ui.resize !== "function") return;
+    if (!compact) {
+      figma.ui.resize(340, 520);
+      return;
+    }
+    const scale = Math.max(
+      0.85,
+      Math.min(1.35, ((appearance && appearance.uiScale) || 100) / 100),
+    );
+    const densityMult =
+      appearance && appearance.density === "comfortable" ? 1.08 : 1;
+    const h =
+      typeof customHeight === "number" && Number.isFinite(customHeight)
+        ? Math.max(106, Math.min(240, Math.round(customHeight)))
+        : Math.round(120 * scale * densityMult);
+    figma.ui.resize(340, h);
+  }
   let frame = null,
     serial = Promise.resolve(),
     captionFontPromise = null;
@@ -352,14 +371,23 @@
                 : m.appearanceDefaults !== undefined
                   ? STFCore.normalizeAppearance(m.appearanceDefaults)
                   : settings.appearanceDefaults,
+            compactPanel: settings.compactPanel,
             pairingToken: settings.pairingToken,
           });
+          if (settings.compactPanel) resizePanel(true, settings.appearance);
           post({
             type: "settings-saved",
             settings,
             scope: m.scope || "all",
           });
           break;
+        case "ui-mode": {
+          const compact = !!m.compact;
+          await save({ ...settings, compactPanel: compact });
+          resizePanel(compact, settings.appearance, m.height);
+          post({ type: "ui-mode", compactPanel: compact });
+          break;
+        }
         case "pair":
           if (!/^[a-f0-9]{64}$/.test(String(m.token || "")))
             throw Error("Вставьте полный код подключения из расширения");
@@ -414,6 +442,7 @@
           appearanceDefaults: saved.appearanceDefaults
             ? STFCore.normalizeAppearance(saved.appearanceDefaults)
             : null,
+          compactPanel: !!saved.compactPanel,
           pairingToken: /^[a-f0-9]{64}$/.test(saved.pairingToken || "")
             ? saved.pairingToken
             : "",
@@ -421,7 +450,9 @@
       }
       if (/^[a-f0-9]{64}$/.test(installationToken))
         settings.pairingToken = installationToken;
+      if (!settings.pairingToken) settings.compactPanel = false;
       await restore();
+      if (settings.compactPanel) resizePanel(true, settings.appearance);
       post({ type: "init", settings, target: targetInfo() });
     } catch (e) {
       post({ type: "error", error: "Настройки не загрузились: " + e.message });

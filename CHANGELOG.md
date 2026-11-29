@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+
+- **Figma Receiver Compact HUD Mode (`figma.ui.resize` + `Alt+M`):** Collapse the Figma receiver into a sleek `340×120 px` monochrome floating strip showing live connection state, target collection name, added/queued counts, Start/Stop, Reveal, and Quick Reflow—leaving your canvas unobstructed while persisting your view preference and auto-expanding cleanly if an error or setup prompt requires attention.
+- **Power-User Queue Navigation & Shortcuts:** Added layout-independent queue shortcuts in the popup (`1–4` filters, `P` pause/resume, `A` area capture, `R` refresh, `↑`/`↓` row selection, `Enter` retry failed, `Delete` cancel row, double-`Esc` to clear and exit search) plus dynamic middle-truncation width scaling with `popupWidth`.
+- **Actionable Error Diagnostics:** Categorizes common insertion/network/lock/pairing/size errors (`STFDiagnostics.classifyError`) with concise recovery hints in error banners and job tooltips, plus structured `errorCategory` tags in redacted diagnostics reports.
+- **Snapshot Pre-Flight Diff & Merge/Replace Import:** Pasting or loading a settings JSON snapshot now previews exact changed parameters (`old → new` with units) and flags invalid fields before applying, defaulting to non-destructive **Merge** (preserving unmodified settings and `0`/`false`) with an optional full **Replace** toggle.
+- **Settings & UX Hardening:** Fixed exact integer entry validity on stepped sliders (`numberEl.step = "1"` + dynamic rail step alignment), preserved keyboard reachability on custom layout presets (`tabIndex = 0` fallback), eliminated `deferClickGeometry` lag on keyboard slider arrows, added color input format auto-detection / `Escape` revert / popover `Tab` focus containment / HSL track fill sync, and tightened narrow `320 px` + `160%` UI scale reflow.
+
 ## 1.4.0
 
 - **Strict neutral monochrome (`R=G=B`) UI across all surfaces:** Removed subtle slate/blue tint from light, dark, shadow-DOM feedback, area-capture veil, and installer `START-HERE.html` surfaces; synchronized `<meta name="color-scheme">` and dynamic CSS tokens.

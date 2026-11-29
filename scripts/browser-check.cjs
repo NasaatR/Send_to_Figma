@@ -270,6 +270,11 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.locator(".job").count(), 1);
     await page.locator("#search").press("Escape");
     assert.equal(await page.locator(".job").count(), 4);
+    await page.locator("#search").press("Escape");
+    await page.keyboard.press("3");
+    assert.equal(await page.locator(".job").count(), 1);
+    await page.keyboard.press("1");
+    assert.equal(await page.locator(".job").count(), 4);
     await page.locator("#pause-queue").click();
     await page
       .getByRole("button", { name: "Продолжить очередь", exact: true })
@@ -300,13 +305,34 @@ const server = http.createServer((req, res) => {
       animations: "disabled",
       path: path.join(output, "color-popover-dark.png"),
     });
+    await page.locator(".color-popover [data-value='rgb']").click();
+    assert.match(await page.locator("#accentColor").inputValue(), /^(?:auto|rgb\()/);
     await page.keyboard.press("Escape");
     assert.equal(await page.locator(".color-popover").count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "accentColor-swatch");
 
     await page.locator("#uiScale").fill("145");
     assert.equal(await page.locator("#uiScale-range").getAttribute("max"), "145");
     await page.locator("#uiScale-range").dblclick();
     assert.equal(await page.locator("#uiScale").inputValue(), "100");
+
+    // Off-step exact integer input must stay valid (not :invalid red border)
+    await page.locator("#popupWidth").fill("390");
+    assert.equal(await page.evaluate(() => document.getElementById("popupWidth").checkValidity()), true);
+
+    // Import dialog pre-flight diff & 0/false application
+    await page.locator("#open-import-settings").click();
+    await page.locator("#import-json").fill(
+      JSON.stringify({
+        schemaVersion: 1,
+        appearance: { panelRadius: 0 },
+        preferences: { pageFeedback: false },
+      }),
+    );
+    await page.locator("#import-status .diff-list").waitFor();
+    await page.locator("#import-apply").click();
+    assert.equal(await page.locator("#panelRadius").inputValue(), "0");
+    assert.equal(await page.locator("#pageFeedback").getAttribute("aria-checked"), "false");
 
     await page.locator("#theme-group [data-value='light']").click();
     await page.screenshot({
@@ -317,14 +343,24 @@ const server = http.createServer((req, res) => {
     const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     assertStrictMonochrome(lightBg, "popup light body bg");
 
-    // 320px WCAG reflow check
+    // Extreme narrow 320px + 160% uiScale + comfortable density WCAG reflow check
     await page.setViewportSize({ width: 320, height: 600 });
     await page.locator("#popupWidth").fill("320");
+    await page.locator("#uiScale").fill("160");
+    await page.locator("#density-group [data-value='comfortable']").click();
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= 320,
       ),
-      "Popup 320px reflow failed",
+      "Popup 320px + 160% scale reflow failed",
+    );
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.querySelector("main").scrollWidth <=
+          document.querySelector("main").clientWidth,
+      ),
+      "Popup main overflowed at 320px + 160% scale",
     );
     assert.deepEqual(errors, []);
     await page.close();
@@ -386,6 +422,13 @@ const server = http.createServer((req, res) => {
     await receiver.locator("#layout-tab").click();
     await receiver.locator("#layout-preset-group [data-value='compact']").click();
     assert.equal(await receiver.locator("#columns").inputValue(), "6");
+    // Off-step exact integer (15 on gap step=2) must remain valid & keep preset radiogroup tab-reachable
+    await receiver.locator("#gap").fill("15");
+    assert.equal(await receiver.evaluate(() => document.getElementById("gap").checkValidity()), true);
+    assert.equal(
+      await receiver.evaluate(() => document.querySelector("#layout-preset-group [role='radio']")?.tabIndex),
+      0,
+    );
     await receiver.locator("#gap").fill("140");
     assert.equal(await receiver.locator("#gap-range").getAttribute("max"), "140");
     await receiver.locator("#gap-range").dblclick();
@@ -400,6 +443,24 @@ const server = http.createServer((req, res) => {
       animations: "disabled",
       path: path.join(output, "receiver-appearance.png"),
     });
+
+    // Compact HUD mode visual + geometry check
+    await receiver.locator("#toggle-compact").click();
+    await receiver.locator("#hud-bar").waitFor();
+    await receiver.setViewportSize({ width: 340, height: 122 });
+    assert.equal(await receiver.locator("html").getAttribute("data-compact"), "true");
+    assert.ok(
+      await receiver.evaluate(() => document.documentElement.scrollWidth <= 340),
+      "Receiver HUD horizontal overflow",
+    );
+    await receiver.screenshot({
+      animations: "disabled",
+      path: path.join(output, "receiver-hud.png"),
+    });
+    await receiver.keyboard.press("Alt+KeyM");
+    assert.equal(await receiver.locator("html").getAttribute("data-compact"), "false");
+    await receiver.setViewportSize({ width: 340, height: 520 });
+
     assert.ok(
       await receiver.evaluate(
         () => document.documentElement.scrollWidth <= 340,
@@ -416,7 +477,7 @@ const server = http.createServer((req, res) => {
     await receiver.close();
 
     console.log(
-      "Chromium UI smoke passed: strict R=G=B monochrome, light/dark panels, color popover bounds, slider dblclick reset, unbounded input, 320px reflow, search, pause, modal Escape, layout preset; original PNG and crop decoded by actual Chromium.",
+      "Chromium UI smoke passed: strict R=G=B monochrome, light/dark panels, color popover formats + focus return, off-step exact integers, import pre-flight diff, slider dblclick reset, 320px + 160% scale reflow, compact HUD mode, queue shortcuts, search, pause, modal Escape, layout preset; original PNG and crop decoded by actual Chromium.",
     );
   } finally {
     await browser?.close();

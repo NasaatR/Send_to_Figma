@@ -15,6 +15,7 @@
       appearance: STFCore.normalizeAppearance({}),
       layoutDefaults: null,
       appearanceDefaults: null,
+      compactPanel: false,
       pairingToken: "",
     },
     target = null,
@@ -28,6 +29,7 @@
     starting = false,
     hostReady = false,
     initialized = false,
+    compactMode = false,
     phase = "initializing",
     helperStatus = null,
     commandTimer = null,
@@ -95,10 +97,41 @@
     "-" +
     Math.random().toString(36).slice(2);
 
+  function setCompactMode(next, persistToHost = true) {
+    const compact = !!next;
+    compactMode = compact;
+    if (compact) {
+      captionColorControl.close();
+      accentColorControl.close();
+      $("import-dialog").close?.();
+    }
+    document.documentElement.dataset.compact = compact ? "true" : "false";
+    $("hud-bar").hidden = !compact;
+    const toggleBtn = $("toggle-compact");
+    if (toggleBtn) {
+      toggleBtn.replaceChildren(I.create(compact ? "maximize2" : "minimize2"));
+      toggleBtn.setAttribute("aria-pressed", String(compact));
+      const lbl = compact ? "Развернуть панель" : "Свернуть в компактную полосу";
+      toggleBtn.setAttribute("aria-label", lbl);
+      toggleBtn.title = lbl + " (Alt+M)";
+    }
+    if (persistToHost && hostReady) {
+      let height;
+      if (compact) {
+        const hdrH = document.querySelector(".header")?.offsetHeight || 0;
+        const hudH = $("hud-bar")?.offsetHeight || 0;
+        if (hdrH > 0 && hudH > 0) height = hdrH + hudH + 2;
+      }
+      send({ type: "ui-mode", compact, height });
+    }
+  }
+
   function error(message) {
-    if (message) record("error", message);
-    $("notice").textContent = message;
-    $("notice").hidden = !message;
+    if (message) {
+      record("error", message);
+      if (compactMode) setCompactMode(false, true);
+    }
+    D.renderNotice($("notice"), message);
   }
   function toast(message) {
     $("toast").textContent = message;
@@ -143,42 +176,49 @@
   }
   function state(text, online = false) {
     $("connection-text").textContent = text;
-    const conn = $("connection");
-    conn.classList.toggle("online", online);
-    conn.classList.toggle(
-      "paused",
+    $("hud-connection-text").textContent = text;
+    const isPaused =
       !online &&
-        !!helperStatus?.paused &&
-        enabled &&
-        socket?.readyState === WebSocket.OPEN,
-    );
-    conn.classList.toggle(
-      "loading",
+      !!helperStatus?.paused &&
+      enabled &&
+      socket?.readyState === WebSocket.OPEN;
+    const isLoading =
       !online &&
-        (!!starting || phase === "connecting" || phase === "initializing"),
-    );
-    conn.classList.toggle(
-      "error",
+      (!!starting || phase === "connecting" || phase === "initializing");
+    const isError =
       !online &&
-        [
-          "socket-blocked",
-          "host-timeout",
-          "host-unavailable",
-          "helper-unavailable",
-        ].includes(phase),
-    );
-    $("start").textContent = starting
+      [
+        "socket-blocked",
+        "host-timeout",
+        "host-unavailable",
+        "helper-unavailable",
+      ].includes(phase);
+    for (const conn of [$("connection"), $("hud-connection")]) {
+      conn.classList.toggle("online", online);
+      conn.classList.toggle("paused", isPaused);
+      conn.classList.toggle("loading", isLoading);
+      conn.classList.toggle("error", isError);
+    }
+    const startLabel = starting
       ? "Подключаем…"
       : enabled
         ? "Остановить приём"
         : "Начать приём";
+    $("start").textContent = startLabel;
     $("start").disabled = !!starting || !hostReady;
+    const hudStart = $("hud-start");
+    hudStart.replaceChildren(I.create(enabled ? "pause" : "play"));
+    hudStart.setAttribute("aria-label", startLabel);
+    hudStart.title = startLabel;
+    hudStart.disabled = !!starting || !hostReady;
+    hudStart.classList.toggle("primary", !enabled);
     $("new-collection").disabled =
       !!starting || !hostReady || imports.size > 0;
     $("selected-collection").disabled =
       !!starting || !hostReady || imports.size > 0;
     $("reflow").disabled = imports.size > 0;
     $("quick-reflow").disabled = imports.size > 0;
+    $("hud-reflow").disabled = imports.size > 0;
   }
 
   I.mount();
@@ -469,19 +509,25 @@
 
   function showTarget() {
     const known = !!target;
-    $("target-name").textContent = known
-      ? target.label
-      : "Новая коллекция References";
+    const label = known ? target.label : "Новая коллекция References";
+    $("target-name").textContent = label;
+    $("hud-target").textContent = label;
+    $("hud-target").title = label;
     $("target-count").textContent = known
       ? `В коллекции: ${target.count} · порядок отправления`
       : "Изображения появятся на текущей странице.";
     $("reveal").hidden = !known;
+    $("hud-reveal").hidden = !known;
     $("reflow").textContent = known
       ? `Перестроить существующие карточки (${target.count})`
       : "Перестроить существующие карточки";
     $("quick-reflow").hidden = !known || !target.count;
-    if (known && target.count)
+    $("hud-reflow").hidden = !known || !target.count;
+    if (known && target.count) {
       $("quick-reflow").textContent = `Перестроить по сетке (${target.count})`;
+      $("hud-reflow").title = `Перестроить по сетке (${target.count})`;
+    }
+    $("hud-counts").textContent = `+${target?.count || 0} · очередь ${helperStatus?.pending || 0}`;
   }
   function status(s) {
     if (!s) return;
@@ -490,6 +536,7 @@
       state(s.paused ? "Очередь на паузе" : "Приёмник подключён", !s.paused);
     $("pending-count").textContent = "В очереди: " + s.pending;
     $("received-count").textContent = "В коллекции: " + (target?.count || 0);
+    $("hud-counts").textContent = `+${target?.count || 0} · очередь ${s.pending}`;
     $("unassigned").hidden = !s.unassigned;
     $("unassigned-text").textContent =
       `Без получателя: ${s.unassigned}. Добавить их в эту коллекцию?`;
@@ -716,6 +763,7 @@
       showTarget();
       $("pair-box").hidden = false;
       state(enabled ? "Подключение…" : "Готово к подключению");
+      setCompactMode(!!settings.compactPanel && !!settings.pairingToken, false);
       if (!initialized) {
         initialized = true;
         if (settings.pairingToken) begin("restore");
@@ -725,6 +773,10 @@
             "Запустите Setup.exe из новой версии: он подключит приёмник автоматически. Ручной код — внизу.";
         }
       }
+    }
+    if (m.type === "ui-mode") {
+      settings.compactPanel = !!m.compactPanel;
+      setCompactMode(settings.compactPanel, false);
     }
     if (m.type === "paired") {
       settings = m.settings;
@@ -842,9 +894,22 @@
       }
     };
   }
-  $("start").onclick = () => {
+  $("start").onclick = $("hud-start").onclick = () => {
     if (!starting) enabled ? stop() : begin("restore");
   };
+  $("toggle-compact").onclick = () => setCompactMode(!compactMode, true);
+  document.addEventListener("keydown", (e) => {
+    if (
+      e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.shiftKey &&
+      e.code === "KeyM"
+    ) {
+      e.preventDefault();
+      setCompactMode(!compactMode, true);
+    }
+  });
   $("new-collection").onclick = () => {
     if (starting || imports.size > 0) return;
     stop();
@@ -855,7 +920,7 @@
     stop();
     begin("selected");
   };
-  $("reveal").onclick = () => send({ type: "reveal" });
+  $("reveal").onclick = $("hud-reveal").onclick = () => send({ type: "reveal" });
   $("toggle-pair-visibility").onclick = () => {
     const inp = $("pair-token"),
       show = inp.type === "password";
@@ -926,6 +991,8 @@
 
   $("save-appearance").onclick = () => persistAppearance("Вид панели сохранён");
   $("revert-appearance").onclick = () => {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = 0;
     const base = appearanceBaseline || settings.appearance;
     themeGroup.setValue(base.theme);
     densityGroup.setValue(base.density);
@@ -937,6 +1004,8 @@
     persistAppearance("Изменения отменены");
   };
   $("reset-appearance").onclick = () => {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = 0;
     const def = getActiveAppearanceDefaults();
     themeGroup.setValue(def.theme);
     densityGroup.setValue(def.density);
@@ -974,10 +1043,13 @@
     });
   };
 
-  $("reflow").onclick = $("quick-reflow").onclick = () => {
-    error("");
-    send({ type: "reflow" });
-  };
+  $("reflow").onclick =
+    $("quick-reflow").onclick =
+    $("hud-reflow").onclick =
+      () => {
+        error("");
+        send({ type: "reflow" });
+      };
 
   async function copySnapshot(scope) {
     const layoutDirty =
@@ -1028,38 +1100,28 @@
   };
 
   function validateImportInput() {
-    const raw = $("import-json").value.trim();
-    const st = $("import-status");
-    if (!raw) {
-      st.hidden = true;
-      $("import-apply").disabled = true;
-      return null;
-    }
-    const parsed = S.parseSnapshot(raw);
-    st.hidden = false;
-    if (!parsed.ok) {
-      st.className = "notice error";
-      st.textContent = parsed.error;
-      $("import-apply").disabled = true;
-      return null;
-    }
-    const parts = [];
-    if (parsed.sections.layout) parts.push("Раскладка");
-    if (parsed.sections.appearance) parts.push("Вид");
-    if (!parts.length) {
-      st.className = "notice error";
-      st.textContent =
-        "Снимок не содержит настроек раскладки или вида для Figma.";
-      $("import-apply").disabled = true;
-      return null;
-    }
-    st.className = "notice";
-    st.textContent = "Готово к применению: " + parts.join(", ");
-    $("import-apply").disabled = false;
-    return parsed;
+    const mode = $("import-replace")?.checked ? "replace" : "merge";
+    return S.renderImportStatus({
+      statusEl: $("import-status"),
+      applyBtn: $("import-apply"),
+      raw: $("import-json").value,
+      current: {
+        layout: readLayout(),
+        appearance: readAppearance(),
+      },
+      allowedSections: ["layout", "appearance"],
+      defaults: {
+        layout: getActiveLayoutDefaults(),
+        appearance: getActiveAppearanceDefaults(),
+      },
+      mode,
+      wrongSurfaceError:
+        "Снимок не содержит настроек раскладки или вида для Figma.",
+    });
   }
   function openImportDialog() {
     $("import-json").value = "";
+    if ($("import-replace")) $("import-replace").checked = false;
     $("import-as-default").checked = false;
     validateImportInput();
     const d = $("import-dialog");
@@ -1070,6 +1132,7 @@
   $("import-settings").onclick = openImportDialog;
   $("open-import-appearance").onclick = openImportDialog;
   $("import-json").oninput = validateImportInput;
+  if ($("import-replace")) $("import-replace").onchange = validateImportInput;
   $("import-load-file").onclick = () => $("settings-file").click();
   $("settings-file").onchange = async () => {
     try {
@@ -1088,17 +1151,34 @@
   $("import-apply").onclick = () => {
     const parsed = validateImportInput();
     if (!parsed) return;
+    const mode = $("import-replace")?.checked ? "replace" : "merge";
     const promote = $("import-as-default").checked;
+    const nextLayout = parsed.sections.layout
+      ? S.resolveSectionValues(
+          "layout",
+          readLayout(),
+          parsed,
+          mode,
+          getActiveLayoutDefaults(),
+        )
+      : settings.layout;
+    const nextAppearance = parsed.sections.appearance
+      ? S.resolveSectionValues(
+          "appearance",
+          readAppearance(),
+          parsed,
+          mode,
+          getActiveAppearanceDefaults(),
+        )
+      : settings.appearance;
     const payload = {
       scope: "all",
-      layout: parsed.sections.layout || settings.layout,
-      appearance: parsed.sections.appearance || settings.appearance,
+      layout: nextLayout,
+      appearance: nextAppearance,
     };
     if (promote) {
-      if (parsed.sections.layout)
-        payload.layoutDefaults = parsed.sections.layout;
-      if (parsed.sections.appearance)
-        payload.appearanceDefaults = parsed.sections.appearance;
+      if (parsed.sections.layout) payload.layoutDefaults = nextLayout;
+      if (parsed.sections.appearance) payload.appearanceDefaults = nextAppearance;
     }
     pendingToast = promote
       ? "Настройки импортированы и сохранены как стандарт"
@@ -1115,6 +1195,7 @@
         browser: navigator.userAgent,
         hostReady,
         phase,
+        compactMode,
         starting: !!starting,
         enabled,
         pairingAvailable: !!settings.pairingToken,

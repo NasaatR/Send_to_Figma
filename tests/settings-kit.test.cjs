@@ -65,3 +65,111 @@ test("snapshot creation and parsing preserve explicit 0 and false and exclude pr
   assert.equal(legacy.sections.layout.columns, 2);
   assert.equal(legacy.sections.layout.radius, 0);
 });
+
+test("extreme numeric bounds, 0/false fidelity, color variants, and partial snapshot diff work cleanly", () => {
+  const aMin = S.normalizeAppearance({ uiScale: 70, panelRadius: 0, reduceMotion: false, accentColor: "#abc" });
+  assert.equal(aMin.uiScale, 70);
+  assert.equal(aMin.panelRadius, 0);
+  assert.equal(aMin.reduceMotion, false);
+  assert.equal(aMin.accentColor, "#aabbcc");
+
+  const aMax = S.normalizeAppearance({ uiScale: 160, panelRadius: 32, reduceMotion: true, accentColor: "hsl(222deg, 79%, 57%)" });
+  assert.equal(aMax.uiScale, 160);
+  assert.equal(aMax.panelRadius, 32);
+  assert.equal(aMax.reduceMotion, true);
+  assert.match(aMax.accentColor, /^#[0-9a-f]{6}$/);
+
+  const aBad = S.normalizeAppearance({ uiScale: 69, panelRadius: 33, theme: "neon", reduceMotion: "false" });
+  assert.equal(aBad.uiScale, 100);
+  assert.equal(aBad.panelRadius, 8);
+  assert.equal(aBad.theme, "system");
+  assert.equal(aBad.reduceMotion, false);
+
+  // Partial snapshot merge vs replace & warnings
+  const partial = S.parseSnapshot(
+    JSON.stringify({
+      schemaVersion: 1,
+      appearance: { theme: "dark", panelRadius: 0, uiScale: "invalid" },
+      preferences: { pageFeedback: false },
+    }),
+  );
+  assert.equal(partial.ok, true);
+  assert.deepEqual(partial.warnings, ["appearance.uiScale"]);
+  assert.deepEqual(partial.patches.appearance, { theme: "dark", panelRadius: 0 });
+  assert.deepEqual(partial.patches.preferences, { pageFeedback: false });
+
+  const current = {
+    appearance: S.normalizeAppearance({ theme: "light", uiScale: 135, panelRadius: 8, accentColor: "#3b6de8" }),
+    preferences: S.normalizePopupPrefs({ popupWidth: 500, pageFeedback: true }),
+  };
+  const mergedApp = S.resolveSectionValues("appearance", current.appearance, partial, "merge");
+  assert.equal(mergedApp.theme, "dark");
+  assert.equal(mergedApp.panelRadius, 0);
+  assert.equal(mergedApp.uiScale, 135);
+  assert.equal(mergedApp.accentColor, "#3b6de8");
+
+  const replacedApp = S.resolveSectionValues("appearance", current.appearance, partial, "replace");
+  assert.equal(replacedApp.uiScale, 100);
+  assert.equal(replacedApp.accentColor, "auto");
+
+  const diffMerge = S.diffSnapshot({ current, parsed: partial, mode: "merge" });
+  assert.deepEqual(
+    diffMerge.map((d) => d.key),
+    ["theme", "panelRadius", "pageFeedback"],
+  );
+  assert.equal(diffMerge.find((d) => d.key === "pageFeedback").to, "выкл");
+});
+
+test("segmented radiogroup keeps keyboard tabIndex on custom empty state and slider allows off-step exact integers", () => {
+  const { JSDOM } = require("jsdom");
+  const dom = new JSDOM(`
+    <div id="seg" role="radiogroup">
+      <button type="button" role="radio" data-value="a">A</button>
+      <button type="button" role="radio" data-value="b" disabled>B</button>
+      <button type="button" role="radio" data-value="c">C</button>
+    </div>
+    <input id="r" type="range"><input id="n" type="number"><span id="b"></span><span id="e"></span><button id="rst"></button>
+  `);
+  const d = dom.window.document;
+  try {
+    const seg = S.bindSegmented(d.getElementById("seg"), { value: "a" });
+    seg.setValue("");
+    const radios = [...d.querySelectorAll('[role="radio"]')];
+    assert.equal(radios[0].tabIndex, 0, "first enabled radio remains tab-reachable when preset is custom");
+    assert.equal(radios[1].tabIndex, -1);
+    assert.equal(radios[2].tabIndex, -1);
+    radios[0].dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    assert.equal(seg.getValue(), "c", "ArrowRight skips disabled option B");
+
+    let previews = 0;
+    const slider = S.bindSliderPair({
+      rangeEl: d.getElementById("r"),
+      numberEl: d.getElementById("n"),
+      resetEl: d.getElementById("rst"),
+      badgeEl: d.getElementById("b"),
+      errorEl: d.getElementById("e"),
+      railMin: 120,
+      railMax: 1200,
+      step: 20,
+      domainMin: 60,
+      domainMax: 4096,
+      deferClickGeometry: true,
+      getDefault: () => 480,
+      onPreview: () => previews++,
+    });
+    assert.equal(d.getElementById("n").step, "1");
+    d.getElementById("n").value = "455";
+    d.getElementById("n").dispatchEvent(new dom.window.Event("input"));
+    assert.equal(slider.getValue(), 455);
+    assert.equal(d.getElementById("r").step, "1");
+    assert.equal(d.getElementById("r").value, "455");
+
+    // Keyboard arrow on deferClickGeometry slider updates immediately without waiting 260ms
+    const prevBefore = previews;
+    d.getElementById("r").value = "456";
+    d.getElementById("r").dispatchEvent(new dom.window.Event("input"));
+    assert.ok(previews > prevBefore);
+  } finally {
+    dom.window.close();
+  }
+});

@@ -12,3 +12,21 @@ test('clipboard fallback keeps a selectable report when both copy methods are un
  textarea.ownerDocument.execCommand=()=>true;
  assert.equal(await D.copy('report',textarea),true);assert.equal(textarea.hidden,true);
 });
+test('classifyError and renderNotice provide actionable hints without hiding original errors',()=>{
+ const { JSDOM } = require('jsdom');
+ assert.equal(D.classifyError('Коллекция или родительский слой заблокированы').category, 'locked');
+ assert.equal(D.classifyError('Источник недоступен: HTTP 403').category, 'network');
+ assert.equal(D.classifyError('Файл больше 20 МБ').category, 'size');
+ assert.equal(D.classifyError('Нет связи с помощником').category, 'helper');
+ assert.equal(D.classifyError('').category, 'none');
+ const dom = new JSDOM('<div id="n" hidden></div>');
+ const el = dom.window.document.getElementById('n');
+ D.renderNotice(el, 'Коллекция заблокирована');
+ assert.equal(el.hidden, false);
+ assert.match(el.textContent, /Коллекция заблокирована/);
+ assert.ok(el.querySelector('.notice-hint'));
+ D.renderNotice(el, '');
+ assert.equal(el.hidden, true);
+ assert.equal(el.textContent, '');
+ dom.window.close();
+});

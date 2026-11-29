@@ -151,6 +151,62 @@
       font-size: 11px;
     }
 
+    .hud-bar {
+      display: grid;
+      gap: 7px;
+      padding: 9px var(--pad) 10px;
+      background: var(--bg);
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .hud-target {
+      flex: 1;
+      min-width: 0;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text);
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: none;
+    }
+
+    .hud-actions .icon-button {
+      width: calc(28px * min(var(--ui-scale), 1.25));
+      min-width: calc(28px * min(var(--ui-scale), 1.25));
+      height: calc(28px * min(var(--ui-scale), 1.25));
+      min-height: calc(28px * min(var(--ui-scale), 1.25));
+    }
+
+    .hud-actions .icon-button svg {
+      width: 13px;
+      height: 13px;
+    }
+
+    html[data-compact="true"] body {
+      height: auto;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    html[data-compact="true"] .tabs,
+    html[data-compact="true"] main,
+    html[data-compact="true"] .footer {
+      display: none !important;
+    }
+
     @media (prefers-reduced-motion: no-preference) {
       html:not([data-motion="reduced"]) #manual-pair {
         transition:
@@ -164,7 +220,25 @@
   <header class="header">
     <span class="logo" data-icon="image" aria-hidden="true"></span>
     <div><strong>Send to Figma</strong></div>
+    <span class="spacer"></span>
+    <button id="toggle-compact" type="button" class="icon-button quiet small" data-icon="minimize2" aria-pressed="false" aria-label="Свернуть в компактную полосу" title="Компактный режим (Alt+M)"></button>
   </header>
+
+  <section id="hud-bar" class="hud-bar" aria-label="Компактная панель приёмника" hidden>
+    <div class="hud-row">
+      <span class="status loading" id="hud-connection"><span class="dot" aria-hidden="true"></span><span id="hud-connection-text">Запускаем…</span></span>
+      <span class="spacer"></span>
+      <span class="tiny muted" id="hud-counts">+0 · очередь 0</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-target" id="hud-target">Новая коллекция References</span>
+      <div class="hud-actions">
+        <button id="hud-start" type="button" class="icon-button small primary" data-icon="play" aria-label="Начать приём" title="Начать приём"></button>
+        <button id="hud-reveal" type="button" class="icon-button small" data-icon="target" aria-label="Показать коллекцию в Figma" title="Показать коллекцию" hidden></button>
+        <button id="hud-reflow" type="button" class="icon-button small" data-icon="layout" aria-label="Перестроить по сетке" title="Перестроить по сетке" hidden></button>
+      </div>
+    </div>
+  </section>
 
   <nav class="tabs" role="tablist" aria-label="Разделы">
     <button type="button" role="tab" aria-selected="true" aria-controls="receive-panel" id="receive-tab" data-tab="receive">Приём</button>
@@ -507,6 +581,7 @@
       <label for="import-json">Вставьте JSON-снимок настроек</label>
       <textarea id="import-json" spellcheck="false" placeholder='{"schemaVersion":1,"product":"send-to-figma",...}'></textarea>
       <div id="import-status" class="notice" hidden></div>
+      <label class="checkbox tiny"><input id="import-replace" type="checkbox">Заменить отсутствующие поля базовыми</label>
       <label class="checkbox tiny"><input id="import-as-default" type="checkbox">Сохранить также как локальный стандарт</label>
       <div class="row fill">
         <button id="import-cancel" type="button" value="cancel">Отмена</button>

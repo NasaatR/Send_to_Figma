@@ -63,3 +63,11 @@ Platform-neutral tests cover in-place replacement, unchanged directory identity,
 Unit tests cover color parsing/format conversion (`HEX` / `RGB` / `HSL`), strict `0`/`false` preservation across snapshot export/import/reset, unbounded numeric inputs beyond slider rails, double-click slider reset race guards, middle-truncation of long titles, custom default promotion vs factory reset, preference toggles in the background worker, and plugin layout/appearance isolation.
 
 `npm run browser-check` additionally verifies in real headless Chromium (`384×600`, `340×520`, and `320px` WCAG reflow): strict `R=G=B` achromatic surface/text/border colors in light and dark themes, color popover bounds and `Escape` focus return, `uiScale` and `gap` double-click slider resets, unbounded numeric entry, and layout preset selection. Full Go cross-compilation, installer smoke (`Setup.exe`), and Go tests run in GitHub Actions CI.
+
+## 1.5.0 Compact HUD, queue shortcuts, error diagnostics & UX stress coverage
+
+Unit, DOM, plugin, and real headless Chromium tests additionally verify:
+- Figma Receiver `ui-mode` persistence, `figma.ui.resize` bounds (`340×120` HUD vs `340×520` full panel), `Alt+M` toggle, pairing-missing fallback to expanded mode, and auto-expand on host/socket errors.
+- Popup keyboard shortcuts (`1–4`, `P`, `R`, `A`, `↑`/`↓`, `Enter`, `Delete`, double-`Esc` search clear+blur) and dynamic `middleTruncate` scaling with `popupWidth`.
+- Actionable error classification (`classifyError` / `renderNotice`) and `errorCategory` inclusion in redacted diagnostics reports.
+- Pre-flight snapshot diff (`diffSnapshot` / `renderImportStatus`) in Merge vs. Replace modes, warning emission on malformed fields, exact integer off-step slider validity, `bindSegmented` custom-state `tabIndex=0` reachability, color input partial-typing tolerance / `Escape` revert / `Tab` dialog trap, and extreme `320 px` + `160%` UI scale + `comfortable` density reflow with zero horizontal overflow.

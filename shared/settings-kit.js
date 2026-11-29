@@ -87,7 +87,7 @@
       }
     }
     m = s.match(
-      /^hsla?\(\s*(-?\d{1,3}(?:\.\d+)?)\s*[, ]\s*(\d{1,3}(?:\.\d+)?)%?\s*[, ]\s*(\d{1,3}(?:\.\d+)?)%?(?:\s*[,/]\s*[\d.]+)?\s*\)$/i,
+      /^hsla?\(\s*(-?\d{1,3}(?:\.\d+)?)(?:deg)?\s*[, ]\s*(\d{1,3}(?:\.\d+)?)%?\s*[, ]\s*(\d{1,3}(?:\.\d+)?)%?(?:\s*[,/]\s*[\d.]+)?\s*\)$/i,
     );
     if (m) {
       const h = ((Number(m[1]) % 360) + 360) % 360,
@@ -97,6 +97,24 @@
       return { auto: false, hex: rgbToHex(rgb.r, rgb.g, rgb.b), ...rgb };
     }
     return null;
+  }
+
+  function detectColorFormat(raw) {
+    const s = String(raw || "").trim().toLowerCase();
+    if (s.startsWith("rgb")) return "rgb";
+    if (s.startsWith("hsl")) return "hsl";
+    if (s.startsWith("#") || /^[0-9a-f]{3}([0-9a-f]{3})?$/.test(s)) return "hex";
+    return null;
+  }
+
+  function isPartialColorInput(raw, allowAuto = false) {
+    const s = String(raw || "").trim().toLowerCase();
+    if (!s) return true;
+    if (allowAuto && "auto".startsWith(s)) return true;
+    if (/^#[0-9a-f]{0,6}$/.test(s)) return true;
+    if (/^(?:r|rg|rgb|rgba)\(?[\d\s,./]*$/i.test(s)) return true;
+    if (/^(?:h|hs|hsl|hsla)\(?[-\d\s,./%deg]*$/i.test(s)) return true;
+    return false;
   }
 
   function hexToRgb(hex) {
@@ -299,10 +317,21 @@
     let current = value;
     function render(next, notify = false) {
       current = next;
+      const hasMatch = buttons.some(
+        (b) => !b.disabled && b.dataset.value === current,
+      );
+      let firstEnabledAssigned = false;
       for (const b of buttons) {
         const active = b.dataset.value === current;
         b.setAttribute("aria-checked", String(active));
-        b.tabIndex = active ? 0 : -1;
+        if (active && !b.disabled) {
+          b.tabIndex = 0;
+        } else if (!hasMatch && !b.disabled && !firstEnabledAssigned) {
+          b.tabIndex = 0;
+          firstEnabledAssigned = true;
+        } else {
+          b.tabIndex = -1;
+        }
       }
       if (notify && onChange) onChange(current);
     }
@@ -319,17 +348,18 @@
         )
           return;
         e.preventDefault();
-        const i = buttons.indexOf(b);
+        const enabled = buttons.filter((btn) => !btn.disabled);
+        if (!enabled.length) return;
+        const i = Math.max(0, enabled.indexOf(b));
         let nextBtn;
-        if (e.key === "Home") nextBtn = buttons[0];
-        else if (e.key === "End") nextBtn = buttons[buttons.length - 1];
+        if (e.key === "Home") nextBtn = enabled[0];
+        else if (e.key === "End") nextBtn = enabled[enabled.length - 1];
         else {
           const dir =
             e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
-          nextBtn =
-            buttons[(i + dir + buttons.length) % buttons.length];
+          nextBtn = enabled[(i + dir + enabled.length) % enabled.length];
         }
-        if (nextBtn && !nextBtn.disabled) {
+        if (nextBtn) {
           nextBtn.focus();
           render(nextBtn.dataset.value, true);
         }
@@ -383,6 +413,7 @@
     let rafId = 0;
     let resetGuardUntil = 0;
     let pointerActive = false;
+    let pointerInitiated = false;
     let dragInputs = 0;
 
     rangeEl.min = String(railMin);
@@ -390,7 +421,8 @@
     rangeEl.step = String(step);
     numberEl.min = String(domainMin);
     if (domainMax != null) numberEl.max = String(domainMax);
-    numberEl.step = String(step);
+    // Keep exact integer entry valid regardless of the slider rail step.
+    numberEl.step = "1";
     if (!rangeEl.title)
       rangeEl.title = "Двойной клик по ползунку сбрасывает к стандарту";
 
@@ -424,6 +456,9 @@
       const nextMax = shrink ? Math.max(railMax, val) : Math.max(Number(rangeEl.max), railMax, val);
       rangeEl.min = String(nextMin);
       rangeEl.max = String(nextMax);
+      const offStep =
+        (val - nextMin) % step !== 0 || (railMin - nextMin) % step !== 0;
+      rangeEl.step = offStep ? "1" : String(step);
     }
 
     function setInvalid(msg) {
@@ -456,12 +491,12 @@
     }
 
     function schedulePreview(val, meta) {
-      if (opts.deferClickGeometry && !dragInputs) {
+      if (opts.deferClickGeometry && pointerInitiated && !dragInputs) {
         clearTimeout(graceTimer);
         graceTimer = setTimeout(() => {
           graceTimer = 0;
           if (onPreview) onPreview(val, meta);
-        }, 230);
+        }, 260);
         return;
       }
       clearTimeout(graceTimer);
@@ -479,8 +514,9 @@
 
     function resetToDefault() {
       cancelTimers();
-      resetGuardUntil = Date.now() + 120;
+      resetGuardUntil = Date.now() + 250;
       pointerActive = false;
+      pointerInitiated = false;
       dragInputs = 0;
       const def = getDefault();
       applyValue(def, { syncNumber: true, shrinkRail: true });
@@ -490,10 +526,12 @@
 
     rangeEl.addEventListener("pointerdown", () => {
       pointerActive = true;
+      pointerInitiated = true;
       dragInputs = 0;
     });
     rangeEl.addEventListener("pointercancel", () => {
       pointerActive = false;
+      pointerInitiated = false;
       dragInputs = 0;
     });
 
@@ -507,14 +545,14 @@
       numberEl.value = String(val);
       setInvalid("");
       updateDecor(val);
-      if (!opts.deferClickGeometry || isDragging) {
+      if (!opts.deferClickGeometry || !pointerInitiated || isDragging) {
         schedulePreview(val, { source: "range" });
       } else {
         clearTimeout(graceTimer);
         graceTimer = setTimeout(() => {
           graceTimer = 0;
           if (onPreview) onPreview(val, { source: "range" });
-        }, 230);
+        }, 260);
       }
     });
 
@@ -523,16 +561,18 @@
       const val = Number(rangeEl.value);
       if (!Number.isFinite(val)) return;
       const wasDragging = dragInputs > 1;
+      const wasPointer = pointerInitiated;
       pointerActive = false;
+      pointerInitiated = false;
       dragInputs = 0;
-      if (opts.deferClickGeometry && !wasDragging) {
+      if (opts.deferClickGeometry && wasPointer && !wasDragging) {
         clearTimeout(graceTimer);
         graceTimer = setTimeout(() => {
           graceTimer = 0;
           applyValue(val, { syncNumber: true, shrinkRail: true });
           if (onPreview) onPreview(val, { source: "range" });
           if (onCommit) onCommit(val, { source: "range" });
-        }, 230);
+        }, 260);
         return;
       }
       cancelTimers();
@@ -647,6 +687,8 @@
     let popoverEl = null;
     let outsideHandler = null;
     let keyHandler = null;
+    let repositionHandler = null;
+    let hslResetGuardUntil = 0;
 
     function effectiveHex(val) {
       if (val === "auto") {
@@ -695,6 +737,11 @@
         doc.removeEventListener("keydown", keyHandler, true);
         keyHandler = null;
       }
+      if (repositionHandler) {
+        doc.removeEventListener("scroll", repositionHandler, true);
+        win?.removeEventListener("resize", repositionHandler);
+        repositionHandler = null;
+      }
       swatchEl.setAttribute("aria-expanded", "false");
       if (openColorPopoverCleanup === closePopover) openColorPopoverCleanup = null;
       if (returnFocus) swatchEl.focus();
@@ -702,16 +749,18 @@
 
     function positionPopover(pop) {
       const rect = swatchEl.getBoundingClientRect();
-      const pw = Math.min(256, (win?.innerWidth || 340) - 16);
+      const vw = win?.innerWidth || 340;
+      const vh = win?.innerHeight || 520;
+      const pw = Math.min(256, vw - 16);
       pop.style.width = pw + "px";
       const ph = pop.offsetHeight || 220;
-      const left = clamp(rect.left, 8, (win?.innerWidth || 340) - pw - 8);
+      const left = clamp(rect.left, 8, vw - pw - 8);
       const placeAbove =
-        rect.bottom + ph + 8 > (win?.innerHeight || 520) &&
+        rect.bottom + ph + 8 > vh &&
         rect.top - ph - 8 > 8;
       const top = placeAbove ? rect.top - ph - 6 : rect.bottom + 6;
       pop.style.left = Math.round(left) + "px";
-      pop.style.top = Math.round(clamp(top, 8, (win?.innerHeight || 520) - ph - 8)) + "px";
+      pop.style.top = Math.round(clamp(top, 8, vh - ph - 8)) + "px";
     }
 
     function openPopover() {
@@ -783,29 +832,29 @@
         { key: "l", label: "Светл.", max: 100, unit: "%" },
       ];
       const sliders = {};
-      function currentHsl() {
-        const hex = effectiveHex(currentValue);
-        const rgb = hexToRgb(hex);
-        return rgbToHsl(rgb.r, rgb.g, rgb.b);
+      function setChannelSlider(ch, v) {
+        sliders[ch.key].range.value = String(v);
+        sliders[ch.key].range.style.setProperty(
+          "--range-pct",
+          ((clamp(Number(v), 0, ch.max) / ch.max) * 100).toFixed(1) + "%",
+        );
+        sliders[ch.key].val.textContent = v + ch.unit;
       }
       function syncSliders(val) {
         const hex = effectiveHex(val);
         const rgb = hexToRgb(hex);
         const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
-        for (const ch of channels) {
-          sliders[ch.key].range.value = String(hsl[ch.key]);
-          sliders[ch.key].val.textContent = hsl[ch.key] + ch.unit;
-        }
+        for (const ch of channels) setChannelSlider(ch, hsl[ch.key]);
       }
       function updateFromSliders() {
+        if (Date.now() < hslResetGuardUntil) return;
         const rgb = hslToRgb(
           Number(sliders.h.range.value),
           Number(sliders.s.range.value),
           Number(sliders.l.range.value),
         );
         const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
-        for (const ch of channels)
-          sliders[ch.key].val.textContent = sliders[ch.key].range.value + ch.unit;
+        for (const ch of channels) setChannelSlider(ch, sliders[ch.key].range.value);
         updateUI(hex, true);
         if (onPreview) onPreview(hex, { source: "picker" });
       }
@@ -820,12 +869,14 @@
         range.className = "stf-range";
         range.min = "0";
         range.max = String(ch.max);
+        range.setAttribute("aria-label", ch.label);
         range.title = "Двойной клик сбрасывает канал к стандарту";
         const val = doc.createElement("span");
         val.className = "tiny hsl-val";
         sliders[ch.key] = { range, val };
         range.addEventListener("input", updateFromSliders);
         range.addEventListener("change", () => {
+          if (Date.now() < hslResetGuardUntil) return;
           const rgb = hslToRgb(
             Number(sliders.h.range.value),
             Number(sliders.s.range.value),
@@ -835,6 +886,7 @@
         });
         range.addEventListener("dblclick", (e) => {
           e.preventDefault();
+          hslResetGuardUntil = Date.now() + 200;
           const defHex = effectiveHex(getDefault());
           const defHsl = rgbToHsl(
             hexToRgb(defHex).r,
@@ -879,10 +931,31 @@
           e.preventDefault();
           e.stopPropagation();
           closePopover(true);
+          return;
         }
+        if (e.key === "Tab") {
+          const focusables = [
+            ...pop.querySelectorAll("button:not([disabled]), input:not([disabled])"),
+          ].filter((el) => el.tabIndex >= 0);
+          if (!focusables.length) return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && (doc.activeElement === first || !pop.contains(doc.activeElement))) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && (doc.activeElement === last || !pop.contains(doc.activeElement))) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      };
+      repositionHandler = () => {
+        if (popoverEl) positionPopover(popoverEl);
       };
       doc.addEventListener("pointerdown", outsideHandler, true);
       doc.addEventListener("keydown", keyHandler, true);
+      doc.addEventListener("scroll", repositionHandler, true);
+      win?.addEventListener("resize", repositionHandler);
       pop.querySelector("button")?.focus();
     }
 
@@ -891,11 +964,17 @@
     swatchEl.addEventListener("click", openPopover);
 
     inputEl.addEventListener("input", () => {
-      const parsed = parseColor(inputEl.value, allowAuto);
+      const raw = inputEl.value;
+      const parsed = parseColor(raw, allowAuto);
       if (!parsed) {
-        inputEl.setAttribute("aria-invalid", "true");
+        inputEl.setAttribute(
+          "aria-invalid",
+          isPartialColorInput(raw, allowAuto) ? "false" : "true",
+        );
         return;
       }
+      const detected = detectColorFormat(raw);
+      if (detected) format = detected;
       inputEl.setAttribute("aria-invalid", "false");
       updateUI(parsed.hex, false);
       if (onPreview) onPreview(parsed.hex, { source: "text" });
@@ -907,7 +986,21 @@
         updateUI(currentValue, true);
         return;
       }
+      const detected = detectColorFormat(inputEl.value);
+      if (detected) format = detected;
       commitColor(parsed.hex, { source: "text" });
+    });
+
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !popoverEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        updateUI(currentValue, true);
+        if (onPreview) onPreview(currentValue, { source: "text", revert: true });
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        inputEl.dispatchEvent(new (win?.Event || Event)("change"));
+      }
     });
 
     if (resetEl) {
@@ -921,9 +1014,71 @@
     return {
       getValue: () => currentValue,
       setValue: (v) => updateUI(v, true),
+      getFormat: () => format,
       close: () => closePopover(false),
       refreshDefaultState: () => updateUI(currentValue, false),
     };
+  }
+
+  const FIELD_LABELS = Object.freeze({
+    theme: "Тема",
+    density: "Плотность",
+    uiScale: "Масштаб",
+    panelRadius: "Скругление панели",
+    accentColor: "Акцент",
+    reduceMotion: "Уменьшить анимации",
+    popupWidth: "Ширина окна",
+    thumbSize: "Миниатюры",
+    pollMs: "Интервал опроса",
+    pageFeedback: "Статус на странице",
+    systemNotifications: "Уведомления",
+    columns: "Колонки",
+    width: "Ширина карточки",
+    gap: "Промежуток",
+    padding: "Поля",
+    maxHeight: "Макс. высота",
+    radius: "Скругление карточек",
+    captions: "Подписи",
+    captionSize: "Размер подписи",
+    captionColor: "Цвет подписи",
+  });
+
+  function extractValidPatch(rawObj, normalizedObj, keys) {
+    const patch = {};
+    const warnings = [];
+    for (const k of keys) {
+      if (!Object.prototype.hasOwnProperty.call(rawObj, k)) continue;
+      const rawVal = rawObj[k];
+      if (k === "accentColor" || k === "captionColor") {
+        const parsed = parseColor(rawVal, k === "accentColor");
+        if (parsed) patch[k] = parsed.hex;
+        else warnings.push(k);
+        continue;
+      }
+      if (typeof normalizedObj[k] === "boolean") {
+        if (typeof rawVal === "boolean") patch[k] = rawVal;
+        else warnings.push(k);
+        continue;
+      }
+      if (typeof normalizedObj[k] === "number") {
+        if (
+          typeof rawVal === "number" &&
+          Number.isFinite(rawVal) &&
+          Math.round(rawVal) === normalizedObj[k]
+        ) {
+          patch[k] = normalizedObj[k];
+        } else {
+          warnings.push(k);
+        }
+        continue;
+      }
+      if (rawVal === normalizedObj[k]) {
+        patch[k] = normalizedObj[k];
+      } else {
+        warnings.push(k);
+      }
+    }
+    return { patch, warnings };
   }
 
   function createSnapshot({
@@ -955,7 +1110,7 @@
     } catch {
       return { ok: false, error: "Некорректный JSON снимка настроек" };
     }
-    if (!data || typeof data !== "object") {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
       return { ok: false, error: "Ожидается JSON-объект настроек" };
     }
     if (data.schemaVersion !== 1 && data.version !== 1) {
@@ -968,14 +1123,37 @@
       return { ok: false, error: "Снимок относится к другому продукту" };
     }
     const sections = {};
+    const patches = {};
+    const warnings = [];
     if (data.appearance && typeof data.appearance === "object") {
       sections.appearance = normalizeAppearance(data.appearance);
+      const res = extractValidPatch(
+        data.appearance,
+        sections.appearance,
+        Object.keys(APPEARANCE_DEFAULTS),
+      );
+      patches.appearance = res.patch;
+      warnings.push(...res.warnings.map((k) => `appearance.${k}`));
     }
     if (data.preferences && typeof data.preferences === "object") {
       sections.preferences = normalizePopupPrefs(data.preferences);
+      const res = extractValidPatch(
+        data.preferences,
+        sections.preferences,
+        Object.keys(POPUP_PREFS_DEFAULTS),
+      );
+      patches.preferences = res.patch;
+      warnings.push(...res.warnings.map((k) => `preferences.${k}`));
     }
     if (data.layout && typeof data.layout === "object") {
       sections.layout = normalizeLayout(data.layout);
+      const res = extractValidPatch(
+        data.layout,
+        sections.layout,
+        Object.keys(LAYOUT_DEFAULTS),
+      );
+      patches.layout = res.patch;
+      warnings.push(...res.warnings.map((k) => `layout.${k}`));
     }
     if (!Object.keys(sections).length) {
       return {
@@ -986,9 +1164,142 @@
     return {
       ok: true,
       sections,
+      patches,
+      warnings,
       sourceSurface: data.surface || "",
       sourceState: data.state || "saved",
     };
+  }
+
+  function resolveSectionValues(sectionName, currentSection, parsed, mode = "merge", defaultsSection = null) {
+    const normalizers = {
+      appearance: normalizeAppearance,
+      preferences: normalizePopupPrefs,
+      layout: normalizeLayout,
+    };
+    const norm = normalizers[sectionName];
+    if (!norm || !parsed?.sections?.[sectionName]) return currentSection;
+    if (mode === "replace") {
+      const base = defaultsSection ? norm(defaultsSection) : norm({});
+      return norm({ ...base, ...(parsed.patches?.[sectionName] || parsed.sections[sectionName]) }, base);
+    }
+    return norm({ ...(currentSection || {}), ...(parsed.patches?.[sectionName] || {}) }, currentSection);
+  }
+
+  function formatDiffValue(key, val) {
+    if (typeof val === "boolean") return val ? "вкл" : "выкл";
+    const unit = UNITS[key] ? " " + UNITS[key] : "";
+    return String(val) + unit;
+  }
+
+  function diffSnapshot({ current = {}, parsed, mode = "merge", allowedSections, defaults = {} }) {
+    if (!parsed?.ok) return [];
+    const targetSections = allowedSections || Object.keys(parsed.sections);
+    const changes = [];
+    for (const sec of targetSections) {
+      if (!parsed.sections[sec] || !current[sec]) continue;
+      const next = resolveSectionValues(sec, current[sec], parsed, mode, defaults[sec]);
+      for (const k of Object.keys(next)) {
+        if (next[k] !== current[sec][k]) {
+          changes.push({
+            section: sec,
+            key: k,
+            label: FIELD_LABELS[k] || k,
+            from: formatDiffValue(k, current[sec][k]),
+            to: formatDiffValue(k, next[k]),
+          });
+        }
+      }
+    }
+    return changes;
+  }
+
+  function renderImportStatus({
+    statusEl,
+    applyBtn,
+    raw,
+    current = {},
+    allowedSections = [],
+    defaults = {},
+    mode = "merge",
+    sectionLabels = { appearance: "Вид", preferences: "Поведение", layout: "Раскладка" },
+    wrongSurfaceError = "",
+  }) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) {
+      statusEl.hidden = true;
+      statusEl.replaceChildren();
+      applyBtn.disabled = true;
+      return null;
+    }
+    const parsed = parseSnapshot(trimmed);
+    statusEl.hidden = false;
+    if (!parsed.ok) {
+      statusEl.className = "notice error";
+      statusEl.textContent = parsed.error;
+      applyBtn.disabled = true;
+      return null;
+    }
+    const applicable = allowedSections.filter((s) => !!parsed.sections[s]);
+    if (!applicable.length) {
+      statusEl.className = "notice error";
+      statusEl.textContent =
+        wrongSurfaceError || "В снимке нет подходящих разделов настроек.";
+      applyBtn.disabled = true;
+      return null;
+    }
+    const skipped = Object.keys(parsed.sections).filter(
+      (s) => !allowedSections.includes(s),
+    );
+    const changes = diffSnapshot({
+      current,
+      parsed,
+      mode,
+      allowedSections: applicable,
+      defaults,
+    });
+    const doc = statusEl.ownerDocument;
+    statusEl.className = "notice";
+    const summaryText =
+      "Готово: " +
+      applicable.map((s) => sectionLabels[s] || s).join(", ") +
+      (changes.length
+        ? ` · изменится ${changes.length}`
+        : " · совпадает с текущими") +
+      (skipped.length
+        ? ` (пропущено: ${skipped.map((s) => sectionLabels[s] || s).join(", ")})`
+        : "");
+    statusEl.replaceChildren(doc.createTextNode(summaryText));
+    if (changes.length) {
+      const list = doc.createElement("div");
+      list.className = "diff-list";
+      for (const ch of changes.slice(0, 6)) {
+        const row = doc.createElement("div");
+        row.className = "diff-item";
+        const name = doc.createElement("span");
+        name.textContent = ch.label;
+        const val = doc.createElement("strong");
+        val.textContent = `${ch.from} → ${ch.to}`;
+        row.append(name, val);
+        list.append(row);
+      }
+      if (changes.length > 6) {
+        const more = doc.createElement("div");
+        more.className = "tiny muted";
+        more.textContent = `+ ещё ${changes.length - 6} изм.`;
+        list.append(more);
+      }
+      statusEl.append(list);
+    }
+    if (parsed.warnings.length) {
+      const warn = doc.createElement("div");
+      warn.className = "diff-warn";
+      warn.textContent =
+        "Проигнорированы некорректные поля: " + parsed.warnings.slice(0, 4).join(", ");
+      statusEl.append(warn);
+    }
+    applyBtn.disabled = false;
+    return parsed;
   }
 
   const api = {
@@ -996,6 +1307,7 @@
     POPUP_PREFS_DEFAULTS,
     LAYOUT_DEFAULTS,
     UNITS,
+    FIELD_LABELS,
     parseColor,
     formatColor,
     hexToRgb,
@@ -1013,6 +1325,9 @@
     bindColorControl,
     createSnapshot,
     parseSnapshot,
+    resolveSectionValues,
+    diffSnapshot,
+    renderImportStatus,
   };
 
   if (typeof module === "object" && module.exports) module.exports = api;

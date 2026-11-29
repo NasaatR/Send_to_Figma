@@ -7,8 +7,8 @@
   --radius: calc(var(--radius-ui) + 2px);
   --control-base: 30px;
   --pad-base: 13px;
-  --control: calc(var(--control-base) * var(--ui-scale));
-  --pad: calc(var(--pad-base) * var(--ui-scale));
+  --control: clamp(24px, calc(var(--control-base) * var(--ui-scale)), 40px);
+  --pad: clamp(8px, calc(var(--pad-base) * var(--ui-scale)), 18px);
   --popup-width: 384px;
   --thumb-size: 44px;
 
@@ -808,14 +808,19 @@ p {
   display: flex;
   gap: 8px;
   align-items: center;
+  min-width: 0;
 }
 
 .row > * {
   min-width: 0;
 }
 
+.row.fill {
+  flex-wrap: wrap;
+}
+
 .row.fill > * {
-  flex: 1;
+  flex: 1 1 82px;
 }
 
 .spacer {
@@ -966,6 +971,42 @@ main {
   border-color: var(--bad-border);
   background: var(--bad-bg);
   color: var(--bad);
+}
+
+.notice-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.diff-list {
+  display: grid;
+  gap: 3px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.diff-item strong {
+  color: var(--text);
+  font-weight: 550;
+}
+
+.diff-warn {
+  margin-top: 5px;
+  font-size: 10.5px;
+  color: var(--warn);
 }
 
 .status {
@@ -1127,6 +1168,12 @@ main {
 }
 
 .job:hover {
+  background: var(--hover);
+}
+
+.job:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
   background: var(--hover);
 }
 

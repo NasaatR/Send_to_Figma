@@ -73,12 +73,23 @@ function fixture() {
   const figma = {
     root: document,
     currentPage: page,
-    ui: { postMessage: (m) => messages.push(m) },
+    uiSize: null,
+    ui: {
+      postMessage: (m) => messages.push(m),
+      resize: (w, h) => {
+        figma.uiSize = { width: w, height: h };
+      },
+    },
     clientStorage: {
       getAsync: async (k) => storage.get(k),
       setAsync: async (k, v) => storage.set(k, v),
     },
-    showUI(html) { figma.shownHTML = html; },
+    showUI(html, opts) {
+      figma.shownHTML = html;
+      if (opts && opts.width && opts.height) {
+        figma.uiSize = { width: opts.width, height: opts.height };
+      }
+    },
     on() {},
     notify() {},
     commitUndo() {},

@@ -49,8 +49,7 @@
   };
 
   function error(text) {
-    $("notice").textContent = text;
-    $("notice").hidden = !text;
+    STFDiagnostics.renderNotice($("notice"), text);
   }
   function toast(text) {
     $("toast").textContent = text;
@@ -146,9 +145,14 @@
         });
     }
   }
-  function jobRow(j) {
+  function titleMaxChars() {
+    const w = sliders?.popupWidth ? sliders.popupWidth.getValue() : prefs.popupWidth || 384;
+    return Math.round(Math.max(24, (w - 150) / 7));
+  }
+  function jobRow(j, titleMax = titleMaxChars()) {
     const row = document.createElement("article");
     row.className = "job";
+    row.tabIndex = -1;
     row.dataset.id = j.id;
     row.dataset.status = j.status;
     const box = document.createElement("div");
@@ -165,7 +169,7 @@
     title.className = "job-title";
     const fullTitle =
       String(j.sequence).padStart(3, "0") + " · " + (j.title || "Изображение");
-    title.textContent = Q.middleTruncate(fullTitle, 32);
+    title.textContent = Q.middleTruncate(fullTitle, titleMax);
     title.title = fullTitle;
     title.dataset.fullTitle = fullTitle;
     const detail = document.createElement("div");
@@ -185,35 +189,43 @@
     )
       text += " · " + j.targetLabel;
     detail.textContent = text;
+    if (j.error) {
+      const classified = STFDiagnostics.classifyError(j.error);
+      if (classified.hint) detail.title = classified.hint;
+    }
     body.append(title, detail);
     const actions = document.createElement("div");
     actions.className = "job-actions";
-    if (j.error)
-      actions.append(
-        iconButton("copy", "Скопировать ошибку", async () => {
-          const ok = await STFDiagnostics.copy(
-            `${fullTitle}: ${j.error}`,
-            $("report-fallback"),
-          );
-          toast(ok ? "Текст ошибки скопирован" : "Нажмите Ctrl+C");
-        }),
+    if (j.error) {
+      const copyBtn = iconButton("copy", "Скопировать ошибку", async () => {
+        const ok = await STFDiagnostics.copy(
+          `${fullTitle}: ${j.error}`,
+          $("report-fallback"),
+        );
+        toast(ok ? "Текст ошибки скопирован" : "Нажмите Ctrl+C");
+      });
+      copyBtn.dataset.action = "copy-error";
+      actions.append(copyBtn);
+    }
+    if (j.hasSource) {
+      const srcBtn = iconButton("link", "Открыть источник", () => openSource(j.id));
+      srcBtn.dataset.action = "source";
+      actions.append(srcBtn);
+    }
+    if (j.status === "failed" && j.size > 0) {
+      const retryBtn = iconButton("refresh", "Повторить вставку", () =>
+        action("retry", { id: j.id }),
       );
-    if (j.hasSource)
-      actions.append(
-        iconButton("link", "Открыть источник", () => openSource(j.id)),
+      retryBtn.dataset.action = "retry";
+      actions.append(retryBtn);
+    }
+    if (["queued", "capturing", "ready", "failed"].includes(j.status)) {
+      const cancelBtn = iconButton("close", "Отменить отправление", () =>
+        action("cancel", { id: j.id }),
       );
-    if (j.status === "failed" && j.size > 0)
-      actions.append(
-        iconButton("refresh", "Повторить вставку", () =>
-          action("retry", { id: j.id }),
-        ),
-      );
-    if (["queued", "capturing", "ready", "failed"].includes(j.status))
-      actions.append(
-        iconButton("close", "Отменить отправление", () =>
-          action("cancel", { id: j.id }),
-        ),
-      );
+      cancelBtn.dataset.action = "cancel";
+      actions.append(cancelBtn);
+    }
     row.append(box, body, actions);
     return row;
   }
@@ -265,11 +277,12 @@
       emptyKey = "";
     }
     let cursor = list.firstElementChild;
+    const titleMax = titleMaxChars();
     for (const j of visible) {
-      const signature = JSON.stringify([j, lastStatus.targetId]);
+      const signature = JSON.stringify([j, lastStatus.targetId, titleMax]);
       let entry = rows.get(j.id);
       if (!entry || entry.signature !== signature) {
-        const node = jobRow(j);
+        const node = jobRow(j, titleMax);
         if (entry) {
           const old = entry.node;
           old.replaceWith(node);
@@ -287,7 +300,11 @@
     for (const id of previews.keys()) if (!keep.has(id)) previews.delete(id);
     for (const b of filterButtons)
       b.setAttribute("aria-pressed", String(b.dataset.filter === group));
-    $("retry-failed").hidden = !Q.retryIDs(lastStatus.jobs).length;
+    const retryIds = Q.retryIDs(lastStatus.jobs);
+    $("retry-failed").hidden = !retryIds.length;
+    if (retryIds.length) {
+      $("retry-failed").textContent = `Повторить ошибки (${retryIds.length})`;
+    }
     $("cancel-waiting").hidden =
       group !== "active" || !Q.cancelIDs(lastStatus.jobs).length;
     $("clear-history").hidden =
@@ -574,23 +591,29 @@
   });
 
   function currentAppearance() {
-    return S.normalizeAppearance({
-      theme: themeGroup.getValue(),
-      density: densityGroup.getValue(),
-      uiScale: sliders.uiScale.getValue(),
-      panelRadius: sliders.panelRadius.getValue(),
-      accentColor: accentControl.getValue(),
-      reduceMotion: reduceMotionSwitch.isChecked(),
-    });
+    return S.normalizeAppearance(
+      {
+        theme: themeGroup.getValue(),
+        density: densityGroup.getValue(),
+        uiScale: sliders.uiScale.getValue(),
+        panelRadius: sliders.panelRadius.getValue(),
+        accentColor: accentControl.getValue(),
+        reduceMotion: reduceMotionSwitch.isChecked(),
+      },
+      getActiveAppearanceDefaults(),
+    );
   }
   function currentPrefs() {
-    return S.normalizePopupPrefs({
-      popupWidth: sliders.popupWidth.getValue(),
-      thumbSize: sliders.thumbSize.getValue(),
-      pollMs: sliders.pollMs.getValue(),
-      pageFeedback: pageFeedbackSwitch.isChecked(),
-      systemNotifications: sysNotifySwitch.isChecked(),
-    });
+    return S.normalizePopupPrefs(
+      {
+        popupWidth: sliders.popupWidth.getValue(),
+        thumbSize: sliders.thumbSize.getValue(),
+        pollMs: sliders.pollMs.getValue(),
+        pageFeedback: pageFeedbackSwitch.isChecked(),
+        systemNotifications: sysNotifySwitch.isChecked(),
+      },
+      getActivePrefsDefaults(),
+    );
   }
   function applyLivePreview() {
     const a = currentAppearance(),
@@ -598,6 +621,7 @@
     S.applyAppearance(document, a, p);
     setSaveState("dirty", "Предпросмотр…");
     updateDefaultsBadge();
+    renderList();
   }
   function restartPollTimer() {
     clearInterval(pollTimer);
@@ -606,8 +630,8 @@
     }, prefs.pollMs);
   }
   function loadIntoControls(nextA, nextP) {
-    const a = S.normalizeAppearance(nextA),
-      p = S.normalizePopupPrefs(nextP);
+    const a = S.normalizeAppearance(nextA, getActiveAppearanceDefaults()),
+      p = S.normalizePopupPrefs(nextP, getActivePrefsDefaults());
     themeGroup.setValue(a.theme);
     densityGroup.setValue(a.density);
     sliders.uiScale.setValue(a.uiScale);
@@ -718,8 +742,18 @@
   $("search").onkeydown = (e) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      $("search").value = query = "";
-      renderList();
+      if ($("search").value || query) {
+        $("search").value = query = "";
+        renderList();
+      } else {
+        $("search").blur();
+      }
+    } else if (e.key === "ArrowDown") {
+      const firstJob = document.querySelector("#jobs .job");
+      if (firstJob) {
+        e.preventDefault();
+        firstJob.focus();
+      }
     }
   };
   $("retry-failed").onclick = () => {
@@ -769,27 +803,98 @@
     b.onkeydown = (e) => {
       if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
         e.preventDefault();
-        const next =
-          e.key === "Home"
-            ? tabButtons[0]
-            : e.key === "End"
-              ? tabButtons[tabButtons.length - 1]
-              : tabButtons.find((t) => t !== b);
+        const i = tabButtons.indexOf(b),
+          next =
+            e.key === "Home"
+              ? tabButtons[0]
+              : e.key === "End"
+                ? tabButtons[tabButtons.length - 1]
+                : tabButtons[
+                    (i +
+                      (e.key === "ArrowRight" ? 1 : tabButtons.length - 1)) %
+                      tabButtons.length
+                  ];
         next.click();
         next.focus();
       }
     };
   }
   document.addEventListener("keydown", (e) => {
-    if (
-      e.key === "/" &&
-      !["INPUT", "TEXTAREA", "SELECT"].includes(
-        document.activeElement?.tagName,
-      ) &&
-      !$("queue-panel").hidden
-    ) {
+    if ($("queue-panel").hidden) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.querySelector("dialog[open], .color-popover")) return;
+    const activeEl = document.activeElement;
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(activeEl?.tagName)) return;
+
+    if (e.key === "/") {
       e.preventDefault();
       $("search").focus();
+      return;
+    }
+
+    const filterIdx = ["1", "2", "3", "4"].indexOf(e.key);
+    if (filterIdx >= 0 && filterButtons[filterIdx]) {
+      e.preventDefault();
+      filterButtons[filterIdx].click();
+      return;
+    }
+
+    const code = e.code || "";
+    const keyLow = String(e.key || "").toLowerCase();
+    if (code === "KeyP" || keyLow === "p") {
+      if (!$("pause-queue").disabled) {
+        e.preventDefault();
+        $("pause-queue").click();
+      }
+      return;
+    }
+    if (code === "KeyR" || keyLow === "r") {
+      e.preventDefault();
+      refresh();
+      return;
+    }
+    if (code === "KeyA" || keyLow === "a") {
+      e.preventDefault();
+      $("capture-area").click();
+      return;
+    }
+
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const jobNodes = [...document.querySelectorAll("#jobs .job")];
+      if (!jobNodes.length) return;
+      e.preventDefault();
+      const curRow = activeEl?.closest?.(".job");
+      const idx = curRow ? jobNodes.indexOf(curRow) : -1;
+      const nextIdx =
+        idx < 0
+          ? e.key === "ArrowDown"
+            ? 0
+            : jobNodes.length - 1
+          : (idx + (e.key === "ArrowDown" ? 1 : -1) + jobNodes.length) %
+            jobNodes.length;
+      jobNodes[nextIdx].focus();
+      return;
+    }
+
+    const focusedRow = activeEl?.classList?.contains("job") ? activeEl : null;
+    if (focusedRow) {
+      if (e.key === "Enter") {
+        const retryBtn = focusedRow.querySelector('[data-action="retry"]');
+        if (retryBtn && !retryBtn.disabled) {
+          e.preventDefault();
+          retryBtn.click();
+        }
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        const cancelBtn = focusedRow.querySelector('[data-action="cancel"]');
+        if (cancelBtn && !cancelBtn.disabled) {
+          e.preventDefault();
+          const jobNodes = [...document.querySelectorAll("#jobs .job")];
+          const curIdx = jobNodes.indexOf(focusedRow);
+          const neighbor = jobNodes[curIdx + 1] || jobNodes[curIdx - 1];
+          cancelBtn.click();
+          neighbor?.focus?.();
+        }
+      }
     }
   });
   $("copy-pairing").onclick = async () => {
@@ -814,11 +919,15 @@
 
   $("save-appearance").onclick = () => commitSettings("Вид панели сохранён");
   $("revert-appearance").onclick = () => {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = 0;
     const base = baselineSnapshot || { appearance, preferences: prefs };
     loadIntoControls(base.appearance, base.preferences);
     commitSettings("Изменения отменены");
   };
   $("reset-appearance").onclick = () => {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = 0;
     loadIntoControls(
       getActiveAppearanceDefaults(),
       getActivePrefsDefaults(),
@@ -874,41 +983,28 @@
   };
 
   function validateImportInput() {
-    const raw = $("import-json").value.trim();
-    const status = $("import-status");
-    if (!raw) {
-      status.hidden = true;
-      $("import-apply").disabled = true;
-      return null;
-    }
-    const parsed = S.parseSnapshot(raw);
-    status.hidden = false;
-    if (!parsed.ok) {
-      status.className = "notice error";
-      status.textContent = parsed.error;
-      $("import-apply").disabled = true;
-      return null;
-    }
-    const found = [];
-    if (parsed.sections.appearance) found.push("Вид");
-    if (parsed.sections.preferences) found.push("Поведение");
-    if (parsed.sections.layout && !parsed.sections.appearance && !parsed.sections.preferences) {
-      status.className = "notice error";
-      status.textContent =
-        "Этот снимок содержит только «Раскладку» Figma. Вставьте его в плагине Figma.";
-      $("import-apply").disabled = true;
-      return null;
-    }
-    status.className = "notice";
-    status.textContent =
-      "Готово к применению: " +
-      found.join(", ") +
-      (parsed.sections.layout ? " (секция layout будет пропущена)" : "");
-    $("import-apply").disabled = false;
-    return parsed;
+    const mode = $("import-replace")?.checked ? "replace" : "merge";
+    return S.renderImportStatus({
+      statusEl: $("import-status"),
+      applyBtn: $("import-apply"),
+      raw: $("import-json").value,
+      current: {
+        appearance: currentAppearance(),
+        preferences: currentPrefs(),
+      },
+      allowedSections: ["appearance", "preferences"],
+      defaults: {
+        appearance: getActiveAppearanceDefaults(),
+        preferences: getActivePrefsDefaults(),
+      },
+      mode,
+      wrongSurfaceError:
+        "Этот снимок содержит только «Раскладку» Figma. Вставьте его в плагине Figma.",
+    });
   }
   $("open-import-settings").onclick = () => {
     $("import-json").value = "";
+    if ($("import-replace")) $("import-replace").checked = false;
     $("import-as-default").checked = false;
     validateImportInput();
     const d = $("import-dialog");
@@ -917,6 +1013,7 @@
     $("import-json").focus();
   };
   $("import-json").oninput = validateImportInput;
+  if ($("import-replace")) $("import-replace").onchange = validateImportInput;
   $("import-load-file").onclick = () => $("settings-file").click();
   $("settings-file").onchange = async () => {
     try {
@@ -935,19 +1032,42 @@
   $("import-apply").onclick = async () => {
     const parsed = validateImportInput();
     if (!parsed) return;
-    const nextA = parsed.sections.appearance || currentAppearance();
-    const nextP = parsed.sections.preferences || currentPrefs();
+    const mode = $("import-replace")?.checked ? "replace" : "merge";
+    const nextA = parsed.sections.appearance
+      ? S.resolveSectionValues(
+          "appearance",
+          currentAppearance(),
+          parsed,
+          mode,
+          getActiveAppearanceDefaults(),
+        )
+      : currentAppearance();
+    const nextP = parsed.sections.preferences
+      ? S.resolveSectionValues(
+          "preferences",
+          currentPrefs(),
+          parsed,
+          mode,
+          getActivePrefsDefaults(),
+        )
+      : currentPrefs();
     const promote = $("import-as-default").checked;
     const nextDefaults = promote
       ? {
-          appearance: parsed.sections.appearance || getActiveAppearanceDefaults(),
-          preferences: parsed.sections.preferences || getActivePrefsDefaults(),
+          appearance: parsed.sections.appearance
+            ? nextA
+            : getActiveAppearanceDefaults(),
+          preferences: parsed.sections.preferences
+            ? nextP
+            : getActivePrefsDefaults(),
         }
       : undefined;
     loadIntoControls(nextA, nextP);
     $("import-dialog").close?.();
     await commitSettings(
-      promote ? "Настройки импортированы и сохранены как стандарт" : "Настройки применены",
+      promote
+        ? "Настройки импортированы и сохранены как стандарт"
+        : "Настройки применены",
       nextDefaults,
     );
   };

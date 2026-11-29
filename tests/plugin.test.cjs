@@ -381,3 +381,60 @@ test("removing a previous card during async image decode does not break layout p
   const secondCard = f.nodes.get(second.nodeId);
   assert.deepEqual([secondCard.x, secondCard.y], [24, 24]);
 });
+
+test("compact HUD ui-mode persists, resizes plugin window, and falls back to expanded without pairing", async () => {
+  const f = await setup();
+  assert.deepEqual(f.figma.uiSize, { width: 340, height: 520 });
+  const modeMsg = await send(f, { type: "ui-mode", compact: true, height: 122 });
+  assert.equal(modeMsg.type, "ui-mode");
+  assert.equal(modeMsg.compactPanel, true);
+  assert.deepEqual(f.figma.uiSize, { width: 340, height: 122 });
+
+  // Preserves compactPanel across subsequent settings save
+  const savedMsg = await send(f, {
+    type: "settings",
+    scope: "appearance",
+    appearance: { theme: "dark", uiScale: 120, density: "comfortable" },
+  });
+  assert.equal(savedMsg.settings.compactPanel, true);
+  assert.ok(f.figma.uiSize.height > 120 && f.figma.uiSize.height <= 240);
+
+  // Reopen with pairing token -> restores compact size automatically
+  await send(f, { type: "pair", token: "c".repeat(64) });
+  const f2 = fixture();
+  f2.storage.set("stf-settings-v1", f.storage.get("stf-settings-v1"));
+  const ctx2 = {
+    figma: f2.figma,
+    __html__: "__STF_CHANNEL__",
+    Uint8Array,
+    console,
+    Math,
+    Date,
+    JSON,
+    Promise,
+  };
+  vm.createContext(ctx2);
+  vm.runInContext(pluginSource(), ctx2);
+  await turn();
+  assert.ok(f2.figma.uiSize.height < 300);
+  assert.equal(f2.messages.findLast((m) => m.type === "init").settings.compactPanel, true);
+
+  // Reopen without pairing token -> stays expanded so setup stays reachable
+  const f3 = fixture();
+  f3.storage.set("stf-settings-v1", { ...f.storage.get("stf-settings-v1"), pairingToken: "" });
+  const ctx3 = {
+    figma: f3.figma,
+    __html__: "__STF_CHANNEL__",
+    Uint8Array,
+    console,
+    Math,
+    Date,
+    JSON,
+    Promise,
+  };
+  vm.createContext(ctx3);
+  vm.runInContext(pluginSource(), ctx3);
+  await turn();
+  assert.deepEqual(f3.figma.uiSize, { width: 340, height: 520 });
+  assert.equal(f3.messages.findLast((m) => m.type === "init").settings.compactPanel, false);
+});

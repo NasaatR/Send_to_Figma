@@ -219,7 +219,9 @@
           <div class="shortcut-item"><span>Выделить область экрана</span><kbd class="kbd-hint">Alt+Shift+A</kbd></div>
           <div class="shortcut-item"><span>Пауза / продолжить очередь</span><kbd class="kbd-hint">Alt+Shift+P</kbd></div>
           <div class="shortcut-item"><span>Захват элемента под курсором</span><kbd class="kbd-hint">Alt + клик</kbd></div>
-          <div class="shortcut-item"><span>Быстрый поиск в очереди</span><kbd class="kbd-hint">/</kbd></div>
+          <div class="shortcut-item"><span>Поиск и фильтры в окне</span><kbd class="kbd-hint">/ · 1–4</kbd></div>
+          <div class="shortcut-item"><span>Пауза / область / обновить</span><kbd class="kbd-hint">P · A · R</kbd></div>
+          <div class="shortcut-item"><span>Навигация, повтор, отмена</span><kbd class="kbd-hint">↑↓ · Enter · Del</kbd></div>
         </div>
       </div>
 
@@ -292,6 +294,7 @@
       <label for="import-json">Вставьте JSON-снимок настроек</label>
       <textarea id="import-json" spellcheck="false" placeholder='{"schemaVersion":1,"product":"send-to-figma",...}'></textarea>
       <div id="import-status" class="notice" hidden></div>
+      <label class="checkbox tiny"><input id="import-replace" type="checkbox">Заменить отсутствующие поля базовыми</label>
       <label class="checkbox tiny"><input id="import-as-default" type="checkbox">Сохранить также как локальный стандарт</label>
       <div class="row fill">
         <button id="import-cancel" type="button" value="cancel">Отмена</button>
