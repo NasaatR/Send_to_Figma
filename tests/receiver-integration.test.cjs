@@ -41,8 +41,16 @@ function openPlugin(f, token, port) {
   return {dom,requests,copies,close() { dom.window.document.getElementById("start").click(); dom.window.close(); }};
 }
 
-test("installed receiver auto-connects through a null-source host relay, drains first-use captures and restores on reopen", async () => {
-  assert.ok(fs.existsSync(binary),"Build the helper before integration tests");
+test(
+  "installed receiver auto-connects through a null-source host relay, drains first-use captures and restores on reopen",
+  {
+    skip:
+      !fs.existsSync(binary) && process.env.GITHUB_ACTIONS !== "true"
+        ? "Build the native helper first"
+        : false,
+  },
+  async () => {
+    assert.ok(fs.existsSync(binary), "Build the helper before integration tests");
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"stf-receiver-")), port=await freePort(),
     server=cp.spawn(binary,["--serve","--data-dir",dir,"--port",String(port)],{stdio:"ignore"}),
     exited=new Promise(r=>server.once("exit",r));

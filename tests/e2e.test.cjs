@@ -39,10 +39,15 @@ function receiver(port, token) {
     },
   };
 }
+const skipNative =
+  !fs.existsSync(binary) && process.env.GITHUB_ACTIONS !== "true"
+    ? "Build the native helper first"
+    : false;
 test(
   "real native stdio -> durable bridge -> WebSocket delivers in order and survives lost ACK",
-  { skip: !fs.existsSync(binary) ? "Build the native helper first" : false },
+  { skip: skipNative },
   async () => {
+    assert.ok(fs.existsSync(binary), "Build the native helper first");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stf-e2e-")),
       port = await freePort();
     let server = cp.spawn(
@@ -187,7 +192,7 @@ test(
 );
 test(
   "corrupt queue returns an actionable native reply without discarding data",
-  { skip: !fs.existsSync(binary) },
+  { skip: skipNative },
   async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stf-bad-")),
       port = await freePort();
@@ -212,7 +217,7 @@ test(
 
 test(
   "native connection restarts a crashed helper without restarting the browser",
-  { skip: !fs.existsSync(binary) },
+  { skip: skipNative },
   async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stf-restart-")),
       port = await freePort();
@@ -281,7 +286,7 @@ test(
 );
 test(
   "real native RPC supports bounded preview, source recovery, pause and safe bulk cleanup",
-  { skip: !fs.existsSync(binary) },
+  { skip: skipNative },
   async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stf-rpc-")),
       port = await freePort(),

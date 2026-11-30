@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.1
+
+- **Release Alignment & Final Polish:** Synchronized source `extension/manifest.json` and `START-HERE.txt` to `1.6.1` (matching `package.json`), added automated manifest/header version parity checks in `scripts/check.cjs` and `tests/manifest.test.cjs`, and added `--assets-only` support to `scripts/check.cjs` for Go-free local UI verification while keeping strict PE/checksum enforcement in full builds and CI.
+- **UI & Accessibility Polish:** Preserved keyboard focus inside `#facet-chips` across chip toggles in `extension/popup.js`, cleared lingering pre-collapse toasts when entering Compact HUD mode in `plugin/ui.js` so the `340×120 px` strip stays unobstructed, and aligned `receiver-integration.test.cjs` / `e2e.test.cjs` to skip only locally when the native Go helper has not been built while staying mandatory on GitHub Actions CI.
+- **Documentation Polish:** Refreshed `README.md` and `README.ru.md` with release/CI/platform/license badges, structured feature and Settings Snapshot tables, complete shortcut reference, and `--assets-only` local dev instructions.
+
 ## 1.6.0
 
 - **Quick-Filter Facet Chips, Queue Analytics & Smart Alerts (`extension/queue-core.js`, `popup`):** Added Eagle/Figscreen-inspired dynamic facet chips (`Оригиналы`, `Снимки`, `Уменьшено`, `Без получателя`, `Сбой сети`, `Блокировка`) with live counts, scoped batch retry/cancel (`Повторить видимые`), compact queue telemetry (capture mode mix + success rate %), proactive queue capacity warning (`>= 75%` of 200 jobs / 256 MiB), and contextual network-fallback / missing-receiver recovery banners.

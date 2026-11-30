@@ -995,7 +995,7 @@ test("popup import pre-flight diff merge vs replace and color input Escape/Tab s
   }
 });
 
-test("plugin compact HUD manages focus safely on collapse/expand and restores appearance baseline state", () => {
+test("plugin compact HUD manages focus safely on collapse/expand and restores appearance baseline state", async () => {
   const p = plugin();
   try {
     const d = p.w.document;
@@ -1005,7 +1005,11 @@ test("plugin compact HUD manages focus safely on collapse/expand and restores ap
     });
     const startBtn = d.getElementById("start");
     startBtn.focus();
+    d.getElementById("copy-layout-settings").click();
+    await wait();
+    assert.equal(d.getElementById("toast").hidden, false);
     d.getElementById("toggle-compact").click();
+    assert.equal(d.getElementById("toast").hidden, true, "Collapsing to compact HUD clears lingering pre-collapse toast");
     assert.equal(d.activeElement, d.getElementById("toggle-compact"));
 
     d.getElementById("hud-start").focus();
@@ -1057,10 +1061,16 @@ test("popup removes initial loading placeholder, supports quick-filter facets, f
     assert.match(d.getElementById("queue-analytics").textContent, /сним\. 1/);
     assert.match(d.getElementById("queue-analytics").textContent, /успех 33%/);
 
-    // Facet chip click filters rows & scopes retry button to visible failures
+    // Facet chip click filters rows, preserves chip keyboard focus, & scopes retry button to visible failures
     const lockChip = d.querySelector("#facet-chips [data-facet='err:locked']");
     assert.ok(lockChip);
+    lockChip.focus();
     lockChip.click();
+    assert.equal(
+      d.activeElement?.dataset?.facet,
+      "err:locked",
+      "Facet chip keyboard focus must stay inside facet bar after toggle",
+    );
     assert.equal(d.querySelectorAll("#jobs .job").length, 1);
     assert.equal(d.querySelector("#jobs .job").dataset.id, "j3");
     assert.match(d.getElementById("retry-failed").textContent, /Повторить видимые \(1\)/);

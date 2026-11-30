@@ -21,3 +21,19 @@ test("shipped Figma receiver uses the permitted localhost WebSocket origin", () 
   for (const file of [manifest.main, manifest.ui])
     assert.ok(fs.statSync(path.join(release, file)).isFile());
 });
+
+test("source extension manifest and START-HERE header match package.json version", () => {
+  const root = path.join(__dirname, "..");
+  const version = require("../package.json").version;
+  const extManifest = JSON.parse(
+    fs.readFileSync(path.join(root, "extension/manifest.json"), "utf8"),
+  );
+  assert.equal(extManifest.version, version);
+  const startHeader = fs
+    .readFileSync(path.join(root, "START-HERE.txt"), "utf8")
+    .split(/\r?\n/, 1)[0];
+  assert.ok(
+    startHeader.includes(version),
+    `Expected START-HERE.txt header "${startHeader}" to include ${version}`,
+  );
+});

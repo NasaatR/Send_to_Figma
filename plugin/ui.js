@@ -99,7 +99,12 @@
 
   function setCompactMode(next, persistToHost = true) {
     const compact = !!next;
+    const changed = compact !== compactMode;
     compactMode = compact;
+    if (changed) {
+      clearTimeout(toastTimer);
+      $("toast").hidden = true;
+    }
     const active = document.activeElement;
     if (compact) {
       captionColorControl.close();

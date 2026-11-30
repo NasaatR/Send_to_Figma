@@ -252,6 +252,9 @@
     const nextSig = JSON.stringify([facet, facetList]);
     if (nextSig === facetSig) return;
     facetSig = nextSig;
+    const focusedFacet = bar.contains(document.activeElement)
+      ? document.activeElement.dataset?.facet
+      : null;
     const nodes = [];
     if (facet !== "all") {
       const resetBtn = document.createElement("button");
@@ -284,6 +287,11 @@
       nodes.push(btn);
     }
     bar.replaceChildren(...nodes);
+    if (focusedFacet) {
+      const targetBtn =
+        nodes.find((n) => n.dataset.facet === focusedFacet) || nodes[0];
+      targetBtn?.focus();
+    }
   }
 
   function renderSmartAlertAndAnalytics(stats) {
