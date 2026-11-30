@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.2
+
+- **WCAG 2.2 AA accessibility, contrast & Windows High Contrast:** Fixed Light-theme `--good`/`--warn` badge text contrast and `contrastOnColor` (`0.179` luminance threshold) for `>= 4.5:1` AA compliance; added neutral `--control-border` (`>= 3.2:1` UI boundary contrast); enforced `>= 24×24 CSS px` target sizes across switches, range sliders, small buttons, compact radios, swatches, and HUD actions; added full `@media (forced-colors: active)` styles across extension, plugin, and Shadow DOM overlays; added `scroll-padding-top`/`scroll-margin-top` clearance under sticky Figma layout actions; promoted header brand titles to semantic `<h1>` and added `aria-keyshortcuts`, `aria-describedby` error linking, and dialog/HUD focus return.
+- **Performance, reflow & listener lifecycle:** Prevented accidental mouse-wheel stepping on focused numeric inputs (`{ passive: false }` + `inputMode="decimal"`), added explicit `destroy()` timer/listener cleanup on `pagehide`, eliminated idle `requestAnimationFrame` repaints when `Alt` is not held in `chooseArea()`, cleared stationary `Alt` snap previews on window `blur`, paused hidden plugin WebSocket status polling, fixed baseline dirty-state revert detection across partial/legacy payloads, scaled `middleTruncate` to actual viewport width, and tightened `320 px` + `160%` reflow across tabs, segmented controls, HUD rows, and `setup.html`.
+- **Docs & release verification:** Refreshed `README.md` / `README.ru.md` with concise snapshot Copy/Paste/Promote workflow and shortcut docs, and expanded `browser-check.cjs` to verify `24×24 px` targets, `160%` HUD overflow, and `setup.html` reflow.
+
 ## 1.5.1
 
 - **Overlay-piercing image capture & instant `Alt` snap (`content.js`):** Right-click context capture and `Alt+Click` element snapping now pierce transparent sibling click-overlays and layered CSS backgrounds (`document.elementsFromPoint`) commonly used on visual galleries while ignoring interactive buttons/inputs, and holding/releasing `Alt` updates the snap outline immediately even while the cursor is stationary.

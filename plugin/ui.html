@@ -15,6 +15,7 @@
     main {
       flex: 1;
       overflow: auto;
+      scroll-padding-top: calc(86px * min(var(--ui-scale), 1.4));
     }
 
     .tab-panel {
@@ -79,7 +80,7 @@
 
     .action-grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
       gap: 8px;
     }
 
@@ -110,6 +111,13 @@
       border-bottom: 1px solid var(--line);
       display: grid;
       gap: 6px;
+    }
+
+    #layout-panel .slider-control,
+    #layout-panel input,
+    #layout-panel button,
+    #layout-panel summary {
+      scroll-margin-top: calc(86px * min(var(--ui-scale), 1.4));
     }
 
     .card button svg {
@@ -160,8 +168,13 @@
 
     .hud-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: 3px 8px;
+      min-width: 0;
+    }
+
+    #hud-connection {
       min-width: 0;
     }
 
@@ -184,10 +197,10 @@
     }
 
     .hud-actions .icon-button {
-      width: calc(28px * min(var(--ui-scale), 1.25));
-      min-width: calc(28px * min(var(--ui-scale), 1.25));
-      height: calc(28px * min(var(--ui-scale), 1.25));
-      min-height: calc(28px * min(var(--ui-scale), 1.25));
+      width: max(24px, calc(28px * min(var(--ui-scale), 1.25)));
+      min-width: max(24px, calc(28px * min(var(--ui-scale), 1.25)));
+      height: max(24px, calc(28px * min(var(--ui-scale), 1.25)));
+      min-height: max(24px, calc(28px * min(var(--ui-scale), 1.25)));
     }
 
     .hud-actions .icon-button svg {
@@ -207,6 +220,14 @@
       display: none !important;
     }
 
+    @media (forced-colors: active) {
+      #hud-bar,
+      #manual-pair,
+      .layout-actions {
+        border-color: CanvasText;
+      }
+    }
+
     @media (prefers-reduced-motion: no-preference) {
       html:not([data-motion="reduced"]) #manual-pair {
         transition:
@@ -219,9 +240,9 @@
 <body>
   <header class="header">
     <span class="logo" data-icon="image" aria-hidden="true"></span>
-    <div><strong>Send to Figma</strong></div>
+    <h1 class="brand-title">Send to Figma</h1>
     <span class="spacer"></span>
-    <button id="toggle-compact" type="button" class="icon-button quiet small" data-icon="minimize2" aria-pressed="false" aria-label="Свернуть в компактную полосу" title="Компактный режим (Alt+M)"></button>
+    <button id="toggle-compact" type="button" class="icon-button quiet small" data-icon="minimize2" aria-pressed="false" aria-label="Свернуть в компактную полосу" title="Компактный режим (Alt+M)" aria-keyshortcuts="Alt+M"></button>
   </header>
 
   <section id="hud-bar" class="hud-bar" aria-label="Компактная панель приёмника" hidden>
@@ -579,8 +600,8 @@
         <input id="settings-file" type="file" accept=".json,application/json" hidden>
       </div>
       <label for="import-json">Вставьте JSON-снимок настроек</label>
-      <textarea id="import-json" spellcheck="false" placeholder='{"schemaVersion":1,"product":"send-to-figma",...}'></textarea>
-      <div id="import-status" class="notice" hidden></div>
+      <textarea id="import-json" spellcheck="false" aria-describedby="import-status" placeholder='{"schemaVersion":1,"product":"send-to-figma",...}'></textarea>
+      <div id="import-status" class="notice" role="status" aria-live="polite" hidden></div>
       <label class="checkbox tiny"><input id="import-replace" type="checkbox">Заменить отсутствующие поля базовыми</label>
       <label class="checkbox tiny"><input id="import-as-default" type="checkbox">Сохранить также как локальный стандарт</label>
       <div class="row fill">

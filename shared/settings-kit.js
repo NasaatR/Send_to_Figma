@@ -210,7 +210,7 @@
       return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
     });
     const L = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
-    return L > 0.36 ? "#121212" : "#ffffff";
+    return L > 0.179 ? "#0f0f0f" : "#ffffff";
   }
 
   function adjustColorLightness(hex, delta) {
@@ -423,6 +423,8 @@
     if (domainMax != null) numberEl.max = String(domainMax);
     // Keep exact integer entry valid regardless of the slider rail step.
     numberEl.step = "1";
+    if (!numberEl.getAttribute("inputmode")) numberEl.inputMode = "decimal";
+    if (errorEl && !errorEl.getAttribute("role")) errorEl.setAttribute("role", "alert");
     if (!rangeEl.title)
       rangeEl.title = "Двойной клик по ползунку сбрасывает к стандарту";
 
@@ -467,6 +469,10 @@
       if (errorEl) {
         errorEl.textContent = msg || "";
         errorEl.hidden = !msg;
+        if (errorEl.id) {
+          if (msg) numberEl.setAttribute("aria-describedby", errorEl.id);
+          else numberEl.removeAttribute("aria-describedby");
+        }
       }
     }
 
@@ -653,6 +659,19 @@
       }
     });
 
+    const onWheel = (e) => {
+      if (numberEl.ownerDocument?.activeElement === numberEl) {
+        e.preventDefault();
+      }
+    };
+    numberEl.addEventListener("wheel", onWheel, { passive: false });
+    const win = numberEl.ownerDocument?.defaultView;
+    const destroy = () => {
+      cancelTimers();
+      numberEl.removeEventListener("wheel", onWheel);
+    };
+    win?.addEventListener("pagehide", destroy, { once: true });
+
     if (resetEl) {
       resetEl.addEventListener("click", resetToDefault);
     }
@@ -668,6 +687,7 @@
       refreshDefaultState: () => updateDecor(currentVal),
       isValid: () => numberEl.getAttribute("aria-invalid") !== "true",
       reset: resetToDefault,
+      destroy,
     };
   }
 
@@ -808,6 +828,8 @@
       if (presets.length) {
         const grid = doc.createElement("div");
         grid.className = "color-presets";
+        grid.setAttribute("role", "group");
+        grid.setAttribute("aria-label", "Готовые цвета");
         for (const p of presets) {
           const btn = doc.createElement("button");
           btn.type = "button";

@@ -14,7 +14,9 @@ test("color conversion preserves exact color across HEX, RGB and HSL", () => {
   assert.ok(Math.abs(back.b - 232) <= 2);
   assert.equal(S.parseColor("auto", true).hex, "auto");
   assert.equal(S.parseColor("auto", false), null);
-  assert.equal(S.contrastOnColor("#ffffff"), "#121212");
+  assert.equal(S.contrastOnColor("#ffffff"), "#0f0f0f");
+  assert.equal(S.contrastOnColor("#b4690e"), "#0f0f0f");
+  assert.equal(S.contrastOnColor("#3b6de8"), "#ffffff");
   assert.equal(S.contrastOnColor("#141414"), "#ffffff");
 });
 
@@ -172,12 +174,25 @@ test("segmented radiogroup keeps keyboard tabIndex on custom empty state and sli
 
     // Numeric Escape reverts invalid entry without leaving aria-invalid="true"
     const numEl = d.getElementById("n");
+    assert.equal(numEl.inputMode, "decimal");
     numEl.value = "99999";
     numEl.dispatchEvent(new dom.window.Event("input"));
     assert.equal(numEl.getAttribute("aria-invalid"), "true");
+    assert.equal(numEl.getAttribute("aria-describedby"), "e");
     numEl.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     assert.equal(numEl.value, "456");
     assert.equal(numEl.getAttribute("aria-invalid"), "false");
+    assert.equal(numEl.getAttribute("aria-describedby"), null);
+
+    // Focused numeric input prevents accidental mouse-wheel stepping; destroy() removes listener
+    numEl.focus();
+    const wheelEv = new dom.window.WheelEvent("wheel", { deltaY: -100, cancelable: true, bubbles: true });
+    numEl.dispatchEvent(wheelEv);
+    assert.equal(wheelEv.defaultPrevented, true);
+    slider.destroy();
+    const afterDestroyWheel = new dom.window.WheelEvent("wheel", { deltaY: -100, cancelable: true, bubbles: true });
+    numEl.dispatchEvent(afterDestroyWheel);
+    assert.equal(afterDestroyWheel.defaultPrevented, false);
 
     // -0 normalizes strictly to +0
     const r0 = dom.window.document.createElement("input");

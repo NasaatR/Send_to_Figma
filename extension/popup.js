@@ -147,7 +147,8 @@
   }
   function titleMaxChars() {
     const w = sliders?.popupWidth ? sliders.popupWidth.getValue() : prefs.popupWidth || 384;
-    return Math.round(Math.max(24, (w - 150) / 7));
+    const vw = document.documentElement.clientWidth || window.innerWidth || w;
+    return Math.round(Math.max(24, (Math.min(w, vw) - 150) / 7));
   }
   function jobRow(j, titleMax = titleMaxChars()) {
     const row = document.createElement("article");
@@ -460,12 +461,21 @@
   function confirm(title, text) {
     return new Promise((resolve) => {
       const d = $("confirm-dialog");
+      const opener = document.activeElement;
       $("confirm-title").textContent = title;
       $("confirm-text").textContent = text;
       d.returnValue = "";
-      d.addEventListener("close", () => resolve(d.returnValue === "confirm"), {
-        once: true,
-      });
+      d.addEventListener(
+        "close",
+        () => {
+          const confirmed = d.returnValue === "confirm";
+          if (!confirmed && opener?.isConnected && typeof opener.focus === "function") {
+            opener.focus();
+          }
+          resolve(confirmed);
+        },
+        { once: true },
+      );
       if (typeof d.showModal === "function") d.showModal();
       else resolve(true);
     });
@@ -615,11 +625,18 @@
       getActivePrefsDefaults(),
     );
   }
+  function isSettingsDirty(a = currentAppearance(), p = currentPrefs()) {
+    return (
+      JSON.stringify(a) !== JSON.stringify(appearance) ||
+      JSON.stringify(p) !== JSON.stringify(prefs)
+    );
+  }
   function applyLivePreview() {
     const a = currentAppearance(),
       p = currentPrefs();
     S.applyAppearance(document, a, p);
-    setSaveState("dirty", "Предпросмотр…");
+    if (isSettingsDirty(a, p)) setSaveState("dirty", "Предпросмотр…");
+    else setSaveState("saved", "Сохранено");
     updateDefaultsBadge();
     renderList();
   }
@@ -772,8 +789,12 @@
         ids.length +
           " отправлений будут отменены. Изображения в Figma сохранятся.",
       )
-    )
-      action("batch", { operation: "cancel", ids });
+    ) {
+      await action("batch", { operation: "cancel", ids });
+      if (document.activeElement === document.body) {
+        (filterButtons.find((b) => b.dataset.filter === group) || $("search"))?.focus?.();
+      }
+    }
   };
   $("clear-history").onclick = async () => {
     if (
@@ -781,8 +802,12 @@
         "Очистить историю?",
         "Удалятся записи завершённых и отменённых отправлений и их миниатюры. Изображения в Figma сохранятся.",
       )
-    )
-      action("batch", { operation: "clear_history" });
+    ) {
+      await action("batch", { operation: "clear_history" });
+      if (document.activeElement === document.body) {
+        (filterButtons.find((b) => b.dataset.filter === group) || $("search"))?.focus?.();
+      }
+    }
   };
   for (const b of tabButtons) {
     b.onclick = () => {
@@ -825,7 +850,11 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (document.querySelector("dialog[open], .color-popover")) return;
     const activeEl = document.activeElement;
-    if (["INPUT", "TEXTAREA", "SELECT"].includes(activeEl?.tagName)) return;
+    if (
+      ["INPUT", "TEXTAREA", "SELECT"].includes(activeEl?.tagName) ||
+      activeEl?.isContentEditable
+    )
+      return;
 
     if (e.key === "/") {
       e.preventDefault();
@@ -893,7 +922,8 @@
           const curIdx = jobNodes.indexOf(focusedRow);
           const neighbor = jobNodes[curIdx + 1] || jobNodes[curIdx - 1];
           cancelBtn.click();
-          neighbor?.focus?.();
+          if (neighbor) neighbor.focus();
+          else $("search")?.focus?.();
         }
       }
     }
@@ -933,7 +963,10 @@
       getActiveAppearanceDefaults(),
       getActivePrefsDefaults(),
     );
-    setSaveState("dirty", "Предпросмотр…");
+    setSaveState(
+      isSettingsDirty() ? "dirty" : "saved",
+      isSettingsDirty() ? "Предпросмотр…" : "Сохранено",
+    );
   };
   $("promote-defaults").onclick = () => {
     const nextDefaults = {
@@ -1003,7 +1036,16 @@
         "Этот снимок содержит только «Раскладку» Figma. Вставьте его в плагине Figma.",
     });
   }
+  let importOpener = null;
+  $("import-dialog").addEventListener("close", () => {
+    const opener = importOpener;
+    importOpener = null;
+    if (opener?.isConnected && typeof opener.focus === "function") {
+      opener.focus();
+    }
+  });
   $("open-import-settings").onclick = () => {
+    importOpener = document.activeElement;
     $("import-json").value = "";
     if ($("import-replace")) $("import-replace").checked = false;
     $("import-as-default").checked = false;
@@ -1097,15 +1139,26 @@
 
   refresh();
   restartPollTimer();
+  let lastTitleMax = titleMaxChars();
+  const onResize = () => {
+    const nextMax = titleMaxChars();
+    if (nextMax !== lastTitleMax) {
+      lastTitleMax = nextMax;
+      renderList();
+    }
+  };
   const onVisibilityChange = () => {
     if (!document.hidden) refresh();
   };
+  window.addEventListener("resize", onResize);
   document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("pagehide", () => {
     clearInterval(pollTimer);
     clearTimeout(toastTimer);
     clearTimeout(autosaveTimer);
     accentControl.close();
+    for (const s of Object.values(sliders)) s.destroy?.();
+    window.removeEventListener("resize", onResize);
     document.removeEventListener("visibilitychange", onVisibilityChange);
   });
 })();

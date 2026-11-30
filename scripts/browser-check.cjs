@@ -472,6 +472,41 @@ const server = http.createServer((req, res) => {
         () => document.documentElement.scrollWidth <= 340,
       ),
     );
+    // Target size minimum >= 24x24 CSS px & extreme 160% HUD reflow check
+    const minTargetsOk = await receiver.evaluate(() => {
+      const checks = [
+        document.querySelector("#appearance-panel button[role='switch']"),
+        document.querySelector("#appearance-panel .stf-range"),
+        document.querySelector("#appearance-panel .param-reset"),
+        document.querySelector("#appearance-panel .color-swatch"),
+        document.querySelector("#toggle-compact"),
+      ].filter(Boolean);
+      return checks.length === 5 && checks.every((el) => {
+        const r = el.getBoundingClientRect();
+        return el.offsetWidth >= 24 && el.offsetHeight >= 24 && r.width >= 23.9 && r.height >= 23.9;
+      });
+    });
+    assert.equal(minTargetsOk, true, "Interactive control target below 24x24 CSS px");
+
+    await receiver.locator("#appearance-tab").click();
+    await receiver.locator("#uiScale").fill("160");
+    await receiver.locator("#density-group [data-value='comfortable']").click();
+    await receiver.locator("#toggle-compact").click();
+    await receiver.locator("#hud-bar").waitFor();
+    assert.ok(
+      await receiver.evaluate(() => {
+        const counts = document.getElementById("hud-counts").getBoundingClientRect();
+        return (
+          document.documentElement.scrollWidth <= 340 &&
+          counts.right <= 340
+        );
+      }),
+      "Receiver HUD overflowed at 160% uiScale",
+    );
+    await receiver.keyboard.press("Alt+KeyM");
+    await receiver.locator("#uiScale").fill("100");
+    await receiver.locator("#density-group [data-value='compact']").click();
+
     await receiver.setViewportSize({ width: 320, height: 520 });
     assert.ok(
       await receiver.evaluate(
@@ -482,8 +517,50 @@ const server = http.createServer((req, res) => {
     assert.deepEqual(receiverErrors, []);
     await receiver.close();
 
+    // Setup / onboarding page check (monochrome + 320px WCAG reflow)
+    const setupPage = await browser.newPage({ viewport: { width: 320, height: 640 } });
+    const setupErrors = [];
+    setupPage.on("pageerror", (e) => setupErrors.push(e.message));
+    await setupPage.addInitScript(() => {
+      window.chrome = {
+        runtime: {
+          id: "fixture",
+          getManifest: () => ({ version: "fixture" }),
+          sendMessage: async (m) => {
+            if (m.command === "status") {
+              return {
+                ok: true,
+                data: {
+                  version: "fixture",
+                  targetId: "c1",
+                  receivers: [{ targetId: "c1", label: "Studio / Refs" }],
+                  jobs: [],
+                  pairingToken: "a".repeat(64),
+                },
+              };
+            }
+            if (m.command === "installation") {
+              return { ok: true, data: { pluginPath: "C:\\App\\figma-plugin\\manifest.json" } };
+            }
+            return { ok: true, data: {} };
+          },
+        },
+        storage: { local: { get: async () => ({ appearance: { theme: "dark" } }) } },
+      };
+    });
+    await setupPage.goto(url + "/setup.html");
+    await setupPage.locator("#plugin-path").waitFor();
+    const setupBg = await setupPage.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    assertStrictMonochrome(setupBg, "setup dark body bg");
+    assert.ok(
+      await setupPage.evaluate(() => document.documentElement.scrollWidth <= 320),
+      "Setup page 320px reflow failed",
+    );
+    assert.deepEqual(setupErrors, []);
+    await setupPage.close();
+
     console.log(
-      "Chromium UI smoke passed: strict R=G=B monochrome, light/dark panels, color popover formats + focus return, off-step exact integers, import pre-flight diff, slider dblclick reset, 320px + 160% scale reflow, compact HUD mode, queue shortcuts, search, pause, modal Escape, layout preset; original PNG and crop decoded by actual Chromium.",
+      "Chromium UI smoke passed: strict R=G=B monochrome across popup/receiver/setup, WCAG 24x24 target sizes, light/dark panels, color popover formats + focus return, off-step exact integers, import pre-flight diff, slider dblclick reset, 320px + 160% scale reflow, compact HUD mode, queue shortcuts, search, pause, modal Escape, layout preset; original PNG and crop decoded by actual Chromium.",
     );
   } finally {
     await browser?.close();

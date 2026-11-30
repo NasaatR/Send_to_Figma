@@ -100,10 +100,16 @@
   function setCompactMode(next, persistToHost = true) {
     const compact = !!next;
     compactMode = compact;
+    const active = document.activeElement;
     if (compact) {
       captionColorControl.close();
       accentColorControl.close();
       $("import-dialog").close?.();
+      if (active && active !== document.body && active.closest(".tabs, main, .footer")) {
+        $("toggle-compact")?.focus();
+      }
+    } else if (active && active !== document.body && active.closest("#hud-bar")) {
+      $("toggle-compact")?.focus();
     }
     document.documentElement.dataset.compact = compact ? "true" : "false";
     $("hud-bar").hidden = !compact;
@@ -422,7 +428,11 @@
   function applyAppearancePreview() {
     const a = readAppearance();
     S.applyAppearance(document, a);
-    setAppearanceSaveState("dirty", "Предпросмотр…");
+    const dirty = JSON.stringify(a) !== JSON.stringify(settings.appearance);
+    setAppearanceSaveState(
+      dirty ? "dirty" : "saved",
+      dirty ? "Предпросмотр…" : "Сохранено",
+    );
     updateDefaultsBadges();
   }
   function syncLayoutForm() {
@@ -756,7 +766,11 @@
       if (!m.settings || !m.settings.layout || !m.settings.appearance) return;
       clearTimeout(initTimer);
       hostReady = true;
-      settings = m.settings;
+      settings = {
+        ...m.settings,
+        layout: STFCore.normalizeLayout(m.settings.layout),
+        appearance: STFCore.normalizeAppearance(m.settings.appearance),
+      };
       target = m.target;
       loadForms("all");
       appearanceBaseline = { ...settings.appearance };
@@ -779,7 +793,11 @@
       setCompactMode(settings.compactPanel, false);
     }
     if (m.type === "paired") {
-      settings = m.settings;
+      settings = {
+        ...m.settings,
+        layout: STFCore.normalizeLayout(m.settings?.layout),
+        appearance: STFCore.normalizeAppearance(m.settings?.appearance),
+      };
       $("pair-token").value = "";
       $("manual-pair").open = false;
       if (starting) {
@@ -829,7 +847,11 @@
       }
     }
     if (m.type === "settings-saved") {
-      settings = m.settings;
+      settings = {
+        ...m.settings,
+        layout: STFCore.normalizeLayout(m.settings?.layout),
+        appearance: STFCore.normalizeAppearance(m.settings?.appearance),
+      };
       const scope = m.scope || "all";
       loadForms(scope);
       if (scope === "appearance") {
@@ -1121,7 +1143,16 @@
         "Снимок не содержит настроек раскладки или вида для Figma.",
     });
   }
+  let importOpener = null;
+  $("import-dialog").addEventListener("close", () => {
+    const opener = importOpener;
+    importOpener = null;
+    if (opener?.isConnected && typeof opener.focus === "function") {
+      opener.focus();
+    }
+  });
   function openImportDialog() {
+    importOpener = document.activeElement;
     $("import-json").value = "";
     if ($("import-replace")) $("import-replace").checked = false;
     $("import-as-default").checked = false;
@@ -1234,7 +1265,7 @@
     state("Нет ответа от Figma");
   }, 6000);
   const statusTimer = setInterval(() => {
-    if (socket?.readyState === WebSocket.OPEN)
+    if (!document.hidden && socket?.readyState === WebSocket.OPEN)
       socket.send(JSON.stringify({ type: "status" }));
   }, 3000);
   window.addEventListener("pagehide", () => {
@@ -1246,6 +1277,9 @@
     clearTimeout(autosaveTimer);
     captionColorControl.close();
     accentColorControl.close();
+    for (const s of Object.values(layoutSliders)) s.destroy?.();
+    uiScaleSlider.destroy?.();
+    panelRadiusSlider.destroy?.();
     if (socket) {
       socket.onopen =
         socket.onmessage =

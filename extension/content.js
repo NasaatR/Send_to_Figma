@@ -31,7 +31,7 @@
       dotColor +
       ";box-shadow:0 0 0 3px " +
       dotColor +
-      "30}@keyframes stf-in{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}@media(prefers-reduced-motion:reduce){.toast{animation:none}}";
+      "30}@keyframes stf-in{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}@media(prefers-reduced-motion:reduce){.toast{animation:none}}@media(forced-colors:active){.toast{background:Canvas;color:CanvasText;border:2px solid CanvasText}.dot{forced-color-adjust:none}}";
     const box = document.createElement("div");
     box.className = "toast";
     box.setAttribute("role", "status");
@@ -212,7 +212,7 @@
       host.style.cssText = "position:fixed;inset:0;z-index:2147483647;";
       const shadow = host.attachShadow({ mode: "closed" });
       shadow.innerHTML =
-        '<style>:host{all:initial}.veil{position:absolute;inset:0;cursor:crosshair;background:rgba(0,0,0,.16);touch-action:none;transition:background-color .14s ease;animation:stf-veil-in .14s ease-out}.veil.dragging{background:transparent}.hint{position:absolute;top:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;font:500 13px/1.4 Inter,"Segoe UI",system-ui,-apple-system,sans-serif;color:#f2f2f2;background:rgba(20,20,20,.94);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:9px 14px;box-shadow:0 12px 32px rgba(0,0,0,.42);backdrop-filter:blur(10px);pointer-events:none;white-space:nowrap;transition:opacity .14s ease;animation:stf-hint-in .18s cubic-bezier(.2,.8,.2,1)}.veil.dragging .hint{opacity:.42}.hint kbd{font:600 11px/1 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:3px 6px;border-radius:5px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff}.box{position:absolute;display:none;border:2px solid #fff;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 0 9999px rgba(0,0,0,.22);background:transparent;pointer-events:none}.box::after{content:attr(data-size);position:absolute;right:0;bottom:calc(100% + 6px);padding:2px 7px;border-radius:6px;background:rgba(20,20,20,.94);border:1px solid rgba(255,255,255,.18);color:#f2f2f2;font:600 11px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}@keyframes stf-veil-in{from{opacity:0}to{opacity:1}}@keyframes stf-hint-in{from{opacity:0;transform:translate(-50%,-6px) scale(.98)}to{opacity:1;transform:translate(-50%,0) scale(1)}}@media(prefers-reduced-motion:reduce){.veil,.hint{animation:none;transition:none}}</style><div class="veil"><div class="hint">Выделите область · <kbd>Alt</kbd> элемент · <kbd>Esc</kbd> отмена</div><div class="box" data-size=""></div></div>';
+        '<style>:host{all:initial}.veil{position:absolute;inset:0;cursor:crosshair;background:rgba(0,0,0,.16);touch-action:none;transition:background-color .14s ease;animation:stf-veil-in .14s ease-out}.veil.dragging{background:transparent}.hint{position:absolute;top:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;font:500 13px/1.4 Inter,"Segoe UI",system-ui,-apple-system,sans-serif;color:#f2f2f2;background:rgba(20,20,20,.94);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:9px 14px;box-shadow:0 12px 32px rgba(0,0,0,.42);backdrop-filter:blur(10px);pointer-events:none;white-space:nowrap;transition:opacity .14s ease;animation:stf-hint-in .18s cubic-bezier(.2,.8,.2,1)}.veil.dragging .hint{opacity:.42}.hint kbd{font:600 11px/1 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:3px 6px;border-radius:5px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff}.box{position:absolute;display:none;border:2px solid #fff;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 0 9999px rgba(0,0,0,.22);background:transparent;pointer-events:none}.box::after{content:attr(data-size);position:absolute;right:0;bottom:calc(100% + 6px);padding:2px 7px;border-radius:6px;background:rgba(20,20,20,.94);border:1px solid rgba(255,255,255,.18);color:#f2f2f2;font:600 11px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}@keyframes stf-veil-in{from{opacity:0}to{opacity:1}}@keyframes stf-hint-in{from{opacity:0;transform:translate(-50%,-6px) scale(.98)}to{opacity:1;transform:translate(-50%,0) scale(1)}}@media(prefers-reduced-motion:reduce){.veil,.hint{animation:none;transition:none}}@media(forced-colors:active){.hint,.box::after{background:Canvas;color:CanvasText;border:1px solid CanvasText}.hint kbd{background:ButtonFace;color:ButtonText;border:1px solid ButtonText}.box{border:2px solid Highlight}}</style><div class="veil" role="dialog" aria-modal="true" aria-label="Выделение области для Send to Figma"><div class="hint">Выделите область · <kbd>Alt</kbd> элемент · <kbd>Esc</kbd> отмена</div><div class="box" data-size=""></div></div>';
       document.documentElement.append(host);
       const veil = shadow.querySelector(".veil"),
         box = shadow.querySelector(".box");
@@ -299,6 +299,7 @@
         host.remove();
         document.removeEventListener("keydown", key, true);
         document.removeEventListener("keyup", keyUp, true);
+        window.removeEventListener("blur", onBlur);
         selectionCleanup = null;
       }
       function finish(value, err) {
@@ -334,8 +335,15 @@
           schedulePaint();
         }
       }
+      function onBlur() {
+        if (!start && snapRect) {
+          snapRect = null;
+          schedulePaint();
+        }
+      }
       document.addEventListener("keydown", key, true);
       document.addEventListener("keyup", keyUp, true);
+      window.addEventListener("blur", onBlur);
       selectionCleanup = () => finish(null, Error("Выделение отменено"));
       veil.onpointerdown = (e) => {
         if (e.button !== 0) return;
@@ -356,8 +364,13 @@
       veil.onpointermove = (e) => {
         lastPoint = { x: e.clientX, y: e.clientY };
         if (!start) {
-          snapRect = e.altKey ? elementAt(e.clientX, e.clientY) : null;
-          schedulePaint();
+          if (e.altKey) {
+            snapRect = elementAt(e.clientX, e.clientY);
+            schedulePaint();
+          } else if (snapRect) {
+            snapRect = null;
+            schedulePaint();
+          }
           return;
         }
         rect = {

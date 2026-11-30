@@ -72,3 +72,9 @@ Unit, DOM, plugin, and real headless Chromium tests additionally verify:
 - Actionable error classification (`classifyError` / `renderNotice`) and `errorCategory` inclusion in redacted diagnostics reports.
 - Pre-flight snapshot diff (`diffSnapshot` / `renderImportStatus`) in Merge vs. Replace modes, warning emission on malformed fields, exact integer off-step slider validity, `-0` → `0` normalization, `Escape` revert on numeric and color inputs, `bindSegmented` custom-state `tabIndex=0` reachability, color popover active-format focus & `Tab` dialog trap, and extreme `320 px` + `160%` UI scale + `comfortable` density reflow with zero horizontal overflow.
 - Overlay-piercing `contextmenu` capture of sibling `<img>` behind transparent overlays (skipping interactive buttons) and stationary `Alt` key snap preview / `Alt+Click` media capture in `chooseArea()`.
+
+## 1.5.2 Performance, WCAG 2.2 AA & lifecycle pass
+
+Unit, DOM, and real headless Chromium tests additionally verify:
+- WCAG 2.2 AA contrast fixes (`--good`, `--warn`, `--control-border`, `contrastOnColor` luminance threshold `0.179`), Windows `@media (forced-colors: active)` support, `>= 24×24 CSS px` interactive target minimums across switches/sliders/resets/HUD actions, and sticky `.layout-actions` `scroll-padding-top` / `scroll-margin-top` Focus Not Obscured clearances.
+- Focused numeric input mouse-wheel hijack prevention (`{ passive: false }`), `inputMode="decimal"`, `aria-describedby` error linkage, clean `destroy()` listener/timer teardown on `pagehide`, window `blur` cleanup for stationary `Alt` snap previews, dialog focus restoration (`#import-dialog`, `#confirm-dialog`), compact HUD collapse/expand focus management, baseline dirty-state revert accuracy, and `setup.html` `320 px` reflow + monochrome checks.

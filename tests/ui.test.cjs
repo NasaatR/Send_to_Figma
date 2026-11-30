@@ -976,6 +976,49 @@ test("popup import pre-flight diff merge vs replace and color input Escape/Tab s
     await wait();
     assert.equal(d.getElementById("uiScale").value, "100");
     assert.equal(d.getElementById("accentColor").value, "auto");
+
+    // Color Escape revert back to saved baseline returns save-state badge to "saved"
+    accentInput.value = "#ff0000";
+    accentInput.dispatchEvent(new p.w.Event("input"));
+    assert.equal(d.getElementById("appearance-save-state").dataset.state, "dirty");
+    accentInput.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    assert.equal(d.getElementById("appearance-save-state").dataset.state, "saved");
+
+    // Closing import dialog returns focus to opener button
+    const importBtn = d.getElementById("open-import-settings");
+    importBtn.focus();
+    importBtn.click();
+    d.getElementById("import-dialog").dispatchEvent(new p.w.Event("close"));
+    assert.equal(d.activeElement, importBtn);
+  } finally {
+    p.dom.window.close();
+  }
+});
+
+test("plugin compact HUD manages focus safely on collapse/expand and restores appearance baseline state", () => {
+  const p = plugin();
+  try {
+    const d = p.w.document;
+    p.deliver({
+      type: "target",
+      target: { targetId: "col-1", label: "Design / Refs", count: 1 },
+    });
+    const startBtn = d.getElementById("start");
+    startBtn.focus();
+    d.getElementById("toggle-compact").click();
+    assert.equal(d.activeElement, d.getElementById("toggle-compact"));
+
+    d.getElementById("hud-start").focus();
+    d.getElementById("toggle-compact").click();
+    assert.equal(d.activeElement, d.getElementById("toggle-compact"));
+
+    d.getElementById("appearance-tab").click();
+    const accInput = d.getElementById("accentColor");
+    accInput.value = "#ff0000";
+    accInput.dispatchEvent(new p.w.Event("input"));
+    assert.equal(d.getElementById("appearance-save-state").dataset.state, "dirty");
+    accInput.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    assert.equal(d.getElementById("appearance-save-state").dataset.state, "saved");
   } finally {
     p.dom.window.close();
   }

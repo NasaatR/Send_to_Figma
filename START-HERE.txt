@@ -1,4 +1,4 @@
-SEND TO FIGMA 1.5.1
+SEND TO FIGMA 1.5.2
 
 Распакуй весь архив → Setup.exe → подключи расширение и импортируй
 %LOCALAPPDATA%\SendToFigma\app\figma-plugin\manifest.json в Figma Desktop.

@@ -78,15 +78,24 @@ test('chooseArea supports stationary Alt key snap preview and Alt+Click overlay-
   receive({ type: 'choose-area' }, { id: 'own-extension' }, (r) => (result = r));
   const veil = capturedShadow.querySelector('.veil');
   const box = capturedShadow.querySelector('.box');
+  assert.equal(veil.getAttribute('role'), 'dialog');
+  assert.equal(veil.getAttribute('aria-modal'), 'true');
   veil.dispatchEvent(new w.MouseEvent('pointermove', { bubbles: true, clientX: 50, clientY: 50 }));
-  assert.equal(box.style.display, 'none');
+  assert.notEqual(box.style.display, 'block');
+  assert.equal(w.getComputedStyle(box).display, 'none');
 
   // Pressing Alt while cursor is stationary immediately snaps to underlying img (piercing shield)
   w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Alt', bubbles: true }));
   assert.equal(box.style.display, 'block');
   assert.equal(box.dataset.size, 'Элемент · 400 × 300');
 
-  // Releasing Alt clears snap preview
+  // Window blur clears snap preview even if keyup was missed (Alt+Tab)
+  w.dispatchEvent(new w.Event('blur'));
+  assert.equal(box.style.display, 'none');
+
+  // Re-trigger Alt and release via keyup
+  w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Alt', bubbles: true }));
+  assert.equal(box.style.display, 'block');
   w.document.dispatchEvent(new w.KeyboardEvent('keyup', { key: 'Alt', bubbles: true }));
   assert.equal(box.style.display, 'none');
 

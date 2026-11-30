@@ -11,11 +11,11 @@
 <body>
   <header class="header">
     <span class="logo" data-icon="image" aria-hidden="true"></span>
-    <strong>Send to Figma</strong>
+    <h1 class="brand-title">Send to Figma</h1>
     <span class="spacer"></span>
     <button id="open-setup" type="button" class="icon-button quiet" data-icon="help" aria-label="Подключение и проверка" title="Подключение и проверка"></button>
     <button id="copy-report" type="button" class="icon-button quiet" data-icon="copy" aria-label="Скопировать диагностику" title="Скопировать диагностику"></button>
-    <button id="refresh" type="button" class="icon-button quiet" data-icon="refresh" aria-label="Обновить статус" title="Обновить статус"></button>
+    <button id="refresh" type="button" class="icon-button quiet" data-icon="refresh" aria-label="Обновить статус" title="Обновить статус (R)" aria-keyshortcuts="R"></button>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="Разделы">
@@ -35,7 +35,7 @@
         </div>
         <div class="row">
           <select id="destination" disabled><option>Проверяем подключение…</option></select>
-          <button id="pause-queue" type="button" class="icon-button" data-icon="pause" disabled aria-label="Приостановить очередь" title="Приостановить очередь (Alt+Shift+P)"></button>
+          <button id="pause-queue" type="button" class="icon-button" data-icon="pause" disabled aria-label="Приостановить очередь" title="Приостановить очередь (Alt+Shift+P)" aria-keyshortcuts="Alt+Shift+P P"></button>
         </div>
         <div class="row connection-row">
           <span class="status loading" id="receiver-status"><span class="dot" aria-hidden="true"></span><span id="receiver-text" role="status">Проверяем помощник…</span></span>
@@ -44,7 +44,7 @@
         </div>
       </div>
 
-      <button id="capture-area" type="button" class="wide capture-button" title="Выделить область экрана (Alt+Shift+A)">
+      <button id="capture-area" type="button" class="wide capture-button" title="Выделить область экрана (Alt+Shift+A)" aria-keyshortcuts="Alt+Shift+A A">
         <span data-icon="crop" aria-hidden="true"></span>
         <span>Выделить область</span>
         <kbd class="kbd-hint">Alt+Shift+A</kbd>
@@ -59,7 +59,7 @@
         </div>
         <label class="search-box">
           <span data-icon="search" aria-hidden="true"></span>
-          <input id="search" type="search" placeholder="Найти изображение ( / )" aria-label="Найти изображение" autocomplete="off">
+          <input id="search" type="search" placeholder="Найти изображение ( / )" aria-label="Найти изображение" aria-keyshortcuts="/" autocomplete="off">
         </label>
         <div class="row bulk-row">
           <button id="retry-failed" type="button" class="quiet small" hidden>Повторить ошибки</button>
@@ -69,7 +69,7 @@
         </div>
       </div>
 
-      <div id="jobs" aria-label="Отправления"><div class="empty">Загрузка очереди…</div></div>
+      <div id="jobs" role="region" aria-label="Отправления"><div class="empty">Загрузка очереди…</div></div>
 
       <div class="row tiny muted">
         <span id="queue-caption">ПКМ по картинке → Отправить в Figma</span>
@@ -292,8 +292,8 @@
         <input id="settings-file" type="file" accept=".json,application/json" hidden>
       </div>
       <label for="import-json">Вставьте JSON-снимок настроек</label>
-      <textarea id="import-json" spellcheck="false" placeholder='{"schemaVersion":1,"product":"send-to-figma",...}'></textarea>
-      <div id="import-status" class="notice" hidden></div>
+      <textarea id="import-json" spellcheck="false" aria-describedby="import-status" placeholder='{"schemaVersion":1,"product":"send-to-figma",...}'></textarea>
+      <div id="import-status" class="notice" role="status" aria-live="polite" hidden></div>
       <label class="checkbox tiny"><input id="import-replace" type="checkbox">Заменить отсутствующие поля базовыми</label>
       <label class="checkbox tiny"><input id="import-as-default" type="checkbox">Сохранить также как локальный стандарт</label>
       <div class="row fill">

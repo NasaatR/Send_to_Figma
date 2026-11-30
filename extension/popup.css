@@ -16,7 +16,9 @@ body {
   height: 26px;
 }
 
-.header strong {
+.header strong,
+.header .brand-title {
+  margin: 0;
   font-size: 13px;
 }
 
@@ -241,6 +243,8 @@ main,
   padding: 7px 6px;
   align-items: center;
   gap: 9px;
+  scroll-margin-top: 8px;
+  scroll-margin-bottom: 8px;
 }
 
 .job-copy {
