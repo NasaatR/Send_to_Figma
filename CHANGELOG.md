@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0
+
+- **Quick-Filter Facet Chips, Queue Analytics & Smart Alerts (`extension/queue-core.js`, `popup`):** Added Eagle/Figscreen-inspired dynamic facet chips (`Оригиналы`, `Снимки`, `Уменьшено`, `Без получателя`, `Сбой сети`, `Блокировка`) with live counts, scoped batch retry/cancel (`Повторить видимые`), compact queue telemetry (capture mode mix + success rate %), proactive queue capacity warning (`>= 75%` of 200 jobs / 256 MiB), and contextual network-fallback / missing-receiver recovery banners.
+- **Layout-Independent Shortcuts (`popup.js`):** Physical `Slash` key now focuses search even under an active Russian keyboard layout; added `[` / `]` to cycle visible facet chips and `0` to reset active search and facet filters.
+- **Headless Chromium Verification & Bug Fixes:**
+  - Fixed stale `"Загрузка очереди…"` initial empty placeholder remaining visible below loaded queue rows in `popup.html`.
+  - Clamped color popover height and `top` coordinate safely on short `256 px` WCAG reflow viewports and made `.hsl-row` and `.diff-item` grids wrap/scale cleanly without clipping.
+  - Preserved unsaved Figma Receiver Layout drafts when applying appearance-only JSON snapshots (`import-apply` now scopes updates precisely to present snapshot sections).
+  - Added extension page `<link rel="icon">` and eliminated `/favicon.ico` 404 console errors; expanded `scripts/browser-check.cjs` to assert zero `console.error` / `pageerror` and zero horizontal/child overflow across Dark & Light themes and `320px` / `390px` / `780px` / `1440px` + `256px` viewports, open color popovers, dialogs, slider `dblclick` resets, and Copy/Paste JSON round-trips.
+
 ## 1.5.2
 
 - **WCAG 2.2 AA accessibility, contrast & Windows High Contrast:** Fixed Light-theme `--good`/`--warn` badge text contrast and `contrastOnColor` (`0.179` luminance threshold) for `>= 4.5:1` AA compliance; added neutral `--control-border` (`>= 3.2:1` UI boundary contrast); enforced `>= 24×24 CSS px` target sizes across switches, range sliders, small buttons, compact radios, swatches, and HUD actions; added full `@media (forced-colors: active)` styles across extension, plugin, and Shadow DOM overlays; added `scroll-padding-top`/`scroll-margin-top` clearance under sticky Figma layout actions; promoted header brand titles to semantic `<h1>` and added `aria-keyshortcuts`, `aria-describedby` error linking, and dialog/HUD focus return.

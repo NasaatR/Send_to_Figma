@@ -48,3 +48,34 @@ test("middleTruncate preserves prefix and filename extension on collisions", () 
   assert.notEqual(a, b);
   assert.equal(Q.middleTruncate("Short title", 38), "Short title");
 });
+test("queue facets, error classification, and live analytics work accurately", () => {
+  const rich = [
+    { id: "a", sequence: 1, title: "Hero", status: "ready", captureMode: "original", size: 100, targetId: "c1" },
+    { id: "b", sequence: 2, title: "Crop", status: "ready", captureMode: "screen", size: 100, targetId: "" },
+    { id: "c", sequence: 3, title: "Huge", status: "done", captureMode: "resized", size: 100, targetId: "c1" },
+    { id: "d", sequence: 4, title: "Blocked", status: "failed", captureMode: "original", error: "Коллекция заблокирована", size: 100, targetId: "c1" },
+    { id: "e", sequence: 5, title: "Net", status: "failed", captureMode: "original", error: "Источник недоступен: HTTP 403", size: 100, targetId: "c1" },
+  ];
+  assert.deepEqual(Q.filter(rich, "all", "", "screen").map((j) => j.id), ["b"]);
+  assert.deepEqual(Q.filter(rich, "all", "", "unassigned").map((j) => j.id), ["b"]);
+  assert.deepEqual(Q.filter(rich, "all", "", "err:locked").map((j) => j.id), ["d"]);
+  assert.deepEqual(Q.filter(rich, "all", "", "err:network").map((j) => j.id), ["e"]);
+  assert.deepEqual(Q.filter(rich, "all", "403").map((j) => j.id), ["e"]);
+
+  const facetList = Q.facets(rich, "all", "");
+  assert.equal(facetList.find((f) => f.id === "original").count, 3);
+  assert.equal(facetList.find((f) => f.id === "screen").count, 1);
+  assert.equal(facetList.find((f) => f.id === "resized").count, 1);
+  assert.equal(facetList.find((f) => f.id === "unassigned").count, 1);
+  assert.equal(facetList.find((f) => f.id === "err:network").count, 1);
+  assert.equal(facetList.find((f) => f.id === "err:locked").count, 1);
+
+  const stats = Q.analytics(rich, { pending: 155, queueBytes: 50 * 1024 * 1024 });
+  assert.equal(stats.total, 5);
+  assert.equal(stats.done, 1);
+  assert.equal(stats.failed, 2);
+  assert.equal(stats.successRate, 33);
+  assert.equal(stats.unassigned, 1);
+  assert.equal(stats.nearLimit, true);
+  assert.equal(stats.capacityPct, 78);
+});

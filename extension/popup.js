@@ -8,6 +8,9 @@
     online = false,
     group = "all",
     query = "",
+    facet = "all",
+    facetSig = "",
+    visibleFacets = [],
     busy = false,
     revision = 0,
     refreshing = null,
@@ -28,7 +31,7 @@
     tabButtons = [...document.querySelectorAll("[data-tab]")];
   let previewActive = 0,
     emptyKey = "",
-    emptyNode = null;
+    emptyNode = $("jobs")?.querySelector(".empty") || null;
   const labels = {
     queued: "Ждёт подготовки",
     capturing: "Подготовка изображения",
@@ -230,10 +233,133 @@
     row.append(box, body, actions);
     return row;
   }
+  function renderFacetChips(facetList) {
+    const bar = $("facet-chips");
+    if (!bar) return;
+    const show =
+      facet !== "all" ||
+      facetList.length >= 2 ||
+      facetList.some((f) => f.id !== "original");
+    visibleFacets = show ? facetList.map((f) => f.id) : [];
+    bar.hidden = !show;
+    if (!show) {
+      if (facetSig !== "") {
+        facetSig = "";
+        bar.replaceChildren();
+      }
+      return;
+    }
+    const nextSig = JSON.stringify([facet, facetList]);
+    if (nextSig === facetSig) return;
+    facetSig = nextSig;
+    const nodes = [];
+    if (facet !== "all") {
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "facet-chip";
+      resetBtn.dataset.facet = "all";
+      resetBtn.setAttribute("aria-pressed", "false");
+      resetBtn.textContent = "Все типы";
+      resetBtn.onclick = () => {
+        facet = "all";
+        renderList();
+      };
+      nodes.push(resetBtn);
+    }
+    for (const item of facetList) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "facet-chip";
+      btn.dataset.facet = item.id;
+      btn.setAttribute("aria-pressed", String(facet === item.id));
+      btn.append(document.createTextNode(item.label + " "));
+      const count = document.createElement("span");
+      count.className = "facet-count";
+      count.textContent = String(item.count);
+      btn.append(count);
+      btn.onclick = () => {
+        facet = facet === item.id ? "all" : item.id;
+        renderList();
+      };
+      nodes.push(btn);
+    }
+    bar.replaceChildren(...nodes);
+  }
+
+  function renderSmartAlertAndAnalytics(stats) {
+    const alertEl = $("smart-alert");
+    const textEl = $("smart-alert-text");
+    const actionBtn = $("smart-alert-action");
+    if (alertEl && textEl && actionBtn) {
+      let tone = "",
+        msg = "",
+        actionLabel = "",
+        actionHandler = null;
+      if (stats.nearLimit) {
+        tone = "warn";
+        const mb = (stats.queueBytes / 1024 / 1024).toFixed(1);
+        msg = `Очередь заполнена на ${stats.capacityPct}% (${stats.pending}/200 · ${mb}/256 МБ)`;
+      } else if (stats.errorCategories.network > 0 && group !== "history") {
+        tone = "info";
+        msg = `Сбой сети (${stats.errorCategories.network}) — можно выделить область на странице`;
+        actionLabel = "Область (A)";
+        actionHandler = () => $("capture-area")?.click();
+      } else if (
+        stats.unassigned > 0 &&
+        !lastStatus?.receivers?.length &&
+        group !== "history"
+      ) {
+        tone = "info";
+        msg = `Без получателя: ${stats.unassigned} — открой приёмник в Figma`;
+        actionLabel = "Подключение";
+        actionHandler = openSetup;
+      }
+      alertEl.hidden = !msg;
+      if (msg) {
+        alertEl.dataset.tone = tone;
+        textEl.textContent = msg;
+        actionBtn.hidden = !actionLabel;
+        if (actionLabel) {
+          actionBtn.textContent = actionLabel;
+          actionBtn.onclick = actionHandler;
+        } else {
+          actionBtn.onclick = null;
+        }
+      } else {
+        delete alertEl.dataset.tone;
+        actionBtn.onclick = null;
+      }
+    }
+    const analyticsEl = $("queue-analytics");
+    if (analyticsEl) {
+      if (!stats.total) {
+        analyticsEl.hidden = true;
+        analyticsEl.textContent = "";
+      } else {
+        const parts = [];
+        if (stats.modes.screen || stats.modes.resized) {
+          if (stats.modes.original) parts.push(`ориг. ${stats.modes.original}`);
+          if (stats.modes.screen) parts.push(`сним. ${stats.modes.screen}`);
+          if (stats.modes.resized) parts.push(`уменьш. ${stats.modes.resized}`);
+        }
+        if (stats.successRate !== null) {
+          parts.push(`успех ${stats.successRate}%`);
+        }
+        analyticsEl.textContent = parts.join(" · ");
+        analyticsEl.hidden = !parts.length;
+      }
+    }
+  }
+
   function renderList() {
     if (!lastStatus) return;
     const list = $("jobs"),
-      visible = Q.filter(lastStatus.jobs, group, query),
+      facetList = Q.facets(lastStatus.jobs, group, query);
+    if (facet !== "all" && !facetList.some((f) => f.id === facet)) {
+      facet = "all";
+    }
+    renderFacetChips(facetList);
+    const visible = Q.filter(lastStatus.jobs, group, query, facet),
       wanted = new Set(visible.map((j) => j.id));
     for (const [id, entry] of rows)
       if (!wanted.has(id)) {
@@ -241,16 +367,20 @@
         rows.delete(id);
       }
     if (!visible.length) {
-      const nextEmptyKey = query ? "search" : group;
+      const hasNarrowFilter = !!(query.trim() || facet !== "all");
+      const nextEmptyKey = hasNarrowFilter ? "search:" + facet : group;
       if (emptyKey !== nextEmptyKey || !emptyNode || !emptyNode.isConnected) {
         emptyNode?.remove();
+        for (const stale of list.querySelectorAll(".empty")) stale.remove();
         const e = document.createElement("div");
         e.className = "empty";
         e.append(
-          I.create(query ? "search" : group === "failed" ? "check" : "image"),
+          I.create(
+            hasNarrowFilter ? "search" : group === "failed" ? "check" : "image",
+          ),
         );
         const title = document.createElement("strong");
-        title.textContent = query
+        title.textContent = hasNarrowFilter
           ? "Ничего не найдено"
           : group === "failed"
             ? "Ошибок нет"
@@ -260,8 +390,8 @@
                 ? "Очередь пуста"
                 : "Собирай изображения в Figma";
         const hint = document.createElement("span");
-        hint.textContent = query
-          ? "Попробуй другое название."
+        hint.textContent = hasNarrowFilter
+          ? "Измени запрос или сбрось фильтр (0)."
           : group === "all"
             ? "ПКМ по картинке → Отправить в Figma"
             : group === "active"
@@ -272,10 +402,13 @@
         emptyNode = e;
         emptyKey = nextEmptyKey;
       }
-    } else if (emptyNode) {
-      emptyNode.remove();
-      emptyNode = null;
-      emptyKey = "";
+    } else {
+      if (emptyNode) {
+        emptyNode.remove();
+        emptyNode = null;
+        emptyKey = "";
+      }
+      for (const stale of list.querySelectorAll(".empty")) stale.remove();
     }
     let cursor = list.firstElementChild;
     const titleMax = titleMaxChars();
@@ -301,13 +434,16 @@
     for (const id of previews.keys()) if (!keep.has(id)) previews.delete(id);
     for (const b of filterButtons)
       b.setAttribute("aria-pressed", String(b.dataset.filter === group));
-    const retryIds = Q.retryIDs(lastStatus.jobs);
+    const filteredMode = !!(query.trim() || facet !== "all");
+    const retryIds = Q.retryIDs(filteredMode ? visible : lastStatus.jobs);
     $("retry-failed").hidden = !retryIds.length;
     if (retryIds.length) {
-      $("retry-failed").textContent = `Повторить ошибки (${retryIds.length})`;
+      $("retry-failed").textContent =
+        (filteredMode ? "Повторить видимые" : "Повторить ошибки") +
+        ` (${retryIds.length})`;
     }
-    $("cancel-waiting").hidden =
-      group !== "active" || !Q.cancelIDs(lastStatus.jobs).length;
+    const cancelIds = Q.cancelIDs(filteredMode ? visible : lastStatus.jobs);
+    $("cancel-waiting").hidden = group !== "active" || !cancelIds.length;
     $("clear-history").hidden =
       group !== "history" ||
       !(
@@ -317,9 +453,10 @@
     $("queue-caption").textContent =
       group === "history"
         ? "Последние 20 отправлений"
-        : query
+        : filteredMode
           ? visible.length + " найдено"
           : "ПКМ по картинке → Отправить в Figma";
+    renderSmartAlertAndAnalytics(Q.analytics(lastStatus.jobs, lastStatus));
     updateDisabled();
   }
   function updateDisabled() {
@@ -776,12 +913,20 @@
   };
   $("retry-failed").onclick = () => {
     if (!lastStatus) return;
-    const ids = Q.retryIDs(lastStatus.jobs);
+    const filteredMode = !!(query.trim() || facet !== "all");
+    const scopeJobs = filteredMode
+      ? Q.filter(lastStatus.jobs, group, query, facet)
+      : lastStatus.jobs;
+    const ids = Q.retryIDs(scopeJobs);
     if (ids.length) action("batch", { operation: "retry", ids });
   };
   $("cancel-waiting").onclick = async () => {
     if (!lastStatus) return;
-    const ids = Q.cancelIDs(lastStatus.jobs);
+    const filteredMode = !!(query.trim() || facet !== "all");
+    const scopeJobs = filteredMode
+      ? Q.filter(lastStatus.jobs, group, query, facet)
+      : lastStatus.jobs;
+    const ids = Q.cancelIDs(scopeJobs);
     if (!ids.length) return;
     if (
       await confirm(
@@ -856,21 +1001,52 @@
     )
       return;
 
-    if (e.key === "/") {
+    const code = e.code || "";
+    const keyLow = String(e.key || "").toLowerCase();
+
+    if (e.key === "/" || (!e.shiftKey && code === "Slash")) {
       e.preventDefault();
       $("search").focus();
       return;
     }
 
-    const filterIdx = ["1", "2", "3", "4"].indexOf(e.key);
+    const filterIdx =
+      ["1", "2", "3", "4"].indexOf(e.key) >= 0
+        ? ["1", "2", "3", "4"].indexOf(e.key)
+        : !e.shiftKey
+          ? ["Digit1", "Digit2", "Digit3", "Digit4"].indexOf(code)
+          : -1;
     if (filterIdx >= 0 && filterButtons[filterIdx]) {
       e.preventDefault();
       filterButtons[filterIdx].click();
       return;
     }
 
-    const code = e.code || "";
-    const keyLow = String(e.key || "").toLowerCase();
+    if (e.key === "0" || (!e.shiftKey && code === "Digit0")) {
+      if (facet !== "all" || query.trim()) {
+        e.preventDefault();
+        facet = "all";
+        query = "";
+        $("search").value = "";
+        renderList();
+        toast("Фильтры сброшены");
+      }
+      return;
+    }
+
+    if (
+      (code === "BracketLeft" || code === "BracketRight" || e.key === "[" || e.key === "]") &&
+      visibleFacets.length
+    ) {
+      e.preventDefault();
+      const cycle = ["all", ...visibleFacets];
+      const curIdx = Math.max(0, cycle.indexOf(facet));
+      const dir = code === "BracketRight" || e.key === "]" ? 1 : -1;
+      facet = cycle[(curIdx + dir + cycle.length) % cycle.length];
+      renderList();
+      return;
+    }
+
     if (code === "KeyP" || keyLow === "p") {
       if (!$("pause-queue").disabled) {
         e.preventDefault();

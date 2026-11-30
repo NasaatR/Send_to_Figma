@@ -1186,39 +1186,37 @@
     if (!parsed) return;
     const mode = $("import-replace")?.checked ? "replace" : "merge";
     const promote = $("import-as-default").checked;
-    const nextLayout = parsed.sections.layout
-      ? S.resolveSectionValues(
-          "layout",
-          readLayout(),
-          parsed,
-          mode,
-          getActiveLayoutDefaults(),
-        )
-      : settings.layout;
-    const nextAppearance = parsed.sections.appearance
-      ? S.resolveSectionValues(
-          "appearance",
-          readAppearance(),
-          parsed,
-          mode,
-          getActiveAppearanceDefaults(),
-        )
-      : settings.appearance;
+    const hasLayout = !!parsed.sections.layout;
+    const hasApp = !!parsed.sections.appearance;
     const payload = {
-      scope: "all",
-      layout: nextLayout,
-      appearance: nextAppearance,
+      scope: hasLayout && hasApp ? "all" : hasLayout ? "layout" : "appearance",
     };
-    if (promote) {
-      if (parsed.sections.layout) payload.layoutDefaults = nextLayout;
-      if (parsed.sections.appearance) payload.appearanceDefaults = nextAppearance;
+    if (hasLayout) {
+      const nextLayout = S.resolveSectionValues(
+        "layout",
+        readLayout(),
+        parsed,
+        mode,
+        getActiveLayoutDefaults(),
+      );
+      payload.layout = nextLayout;
+      if (promote) payload.layoutDefaults = nextLayout;
+    }
+    if (hasApp) {
+      const nextAppearance = S.resolveSectionValues(
+        "appearance",
+        readAppearance(),
+        parsed,
+        mode,
+        getActiveAppearanceDefaults(),
+      );
+      payload.appearance = nextAppearance;
+      if (promote) payload.appearanceDefaults = nextAppearance;
+      setAppearanceSaveState("saving", "Сохранение…");
     }
     pendingToast = promote
       ? "Настройки импортированы и сохранены как стандарт"
       : "Настройки применены";
-    if (parsed.sections.appearance) {
-      setAppearanceSaveState("saving", "Сохранение…");
-    }
     $("import-dialog").close?.();
     persist(payload);
   };

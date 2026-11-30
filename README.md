@@ -4,7 +4,7 @@
 
 Send browser images directly into an ordered collection in Figma Desktop via right-click menu or keyboard shortcut. Requires Windows 10/11 (x64 or ARM64), Chrome/Edge, and an editable Figma Design file — no Node.js, Python, Figma API token, or cloud relay needed.
 
-[Download Windows preview (v1.5.2)](https://github.com/NasaatR/Send_to_Figma/releases/tag/v1.5.2) · [Source repository](https://github.com/NasaatR/Send_to_Figma) · [Verification scope](TESTING.md)
+[Download Windows preview (v1.6.0)](https://github.com/NasaatR/Send_to_Figma/releases/tag/v1.6.0) · [Source repository](https://github.com/NasaatR/Send_to_Figma) · [Verification scope](TESTING.md)
 
 ---
 
@@ -16,7 +16,7 @@ Send browser images directly into an ordered collection in Figma Desktop via rig
 - **Compact HUD Mode in Figma (`Alt+M`):** Collapse the Figma Receiver into a `340×120 px` floating monochrome strip with connection state, target name, live counters, Start/Stop, Reveal, and Quick Reflow—auto-expanding on errors and keeping keyboard focus anchored.
 - **Strict monochrome (`R=G=B`) & WCAG 2.2 AA polish:** Pure neutral light/dark/forced-colors surfaces, `>= 4.5:1` text & `>= 3:1` control-border contrast, `>= 24×24 px` interactive targets, sticky-header `scroll-padding-top`, and `320 px` + `160%` UI scale reflow.
 - **Precision controls:** Segmented `radiogroup` presets (`Grid`, `Strip`, `Compact`, `Board 0px`), `role="switch"` toggles, wheel-safe unbounded integer inputs paired with **double-click slider reset** (`Esc` draft revert), and `HEX`/`RGB`/`HSL` color pickers.
-- **Actionable queue & diagnostics:** Width-adaptive middle-truncated filenames preserving extensions, local thumbnails (`<= 128 px`), search, filters, classified error recovery hints, and one-click redacted diagnostics export.
+- **Actionable queue, facet chips & analytics:** Width-adaptive middle-truncated filenames preserving extensions, local thumbnails (`<= 128 px`), search, instant facet chips (`Оригиналы`, `Снимки`, `Уменьшено`, `Без получателя`, error categories) with scoped retry/cancel, live success-rate/mode breakdown, proactive queue capacity & network-fallback alerts, and one-click redacted diagnostics export.
 
 ---
 
@@ -38,8 +38,9 @@ Export and share UI/layout configurations cleanly across extension popup, Figma 
 | Browser (global) | `Alt + Shift + A` | Capture screen area on active tab |
 | Browser (global) | `Alt + Shift + P` | Pause / resume sending queue |
 | Area capture | `Alt` / `Alt + Click` · `Esc` | Stationary snap preview / capture element · cancel |
-| Popup | `/` · `Esc` *(×2)* | Focus search · clear search / exit search |
-| Popup | `1`–`4` · `P` · `A` · `R` | Filter queue · Pause · Area capture · Refresh |
+| Popup | `/` *(EN/RU)* · `Esc` *(×2)* | Focus search · clear search / exit search |
+| Popup | `1`–`4` · `[` / `]` · `0` | Queue tabs · cycle facet chips · reset search & facets |
+| Popup | `P` · `A` · `R` | Pause · Area capture · Refresh |
 | Popup list | `↑` / `↓` · `Enter` · `Del` | Select row · Retry failed · Cancel active job |
 | Figma plugin | `Alt + M` | Toggle Compact HUD strip / full panel |
 | Sliders & inputs | `Double-click slider` · `Esc` | Reset to active default · revert invalid number/color draft |
@@ -50,7 +51,7 @@ Export and share UI/layout configurations cleanly across extension popup, Figma 
 
 ### First-time setup
 
-1. Extract the complete **Send-to-Figma-1.5.2-Windows.zip** and run **Setup.exe** (per-user install, no administrator prompt).
+1. Extract the complete **Send-to-Figma-1.6.0-Windows.zip** and run **Setup.exe** (per-user install, no administrator prompt).
 2. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select `%LOCALAPPDATA%\SendToFigma\app\extension`.
 3. In **Figma Desktop**, open a file → **Plugins → Development → Import plugin from manifest…** → paste `%LOCALAPPDATA%\SendToFigma\app\figma-plugin\manifest.json`.
 4. Launch **Send to Figma · Receiver** (auto-paired by Setup) and click **Отправить тестовое изображение** on the connection guide page.

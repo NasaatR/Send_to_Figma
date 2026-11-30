@@ -1023,3 +1023,97 @@ test("plugin compact HUD manages focus safely on collapse/expand and restores ap
     p.dom.window.close();
   }
 });
+
+test("popup removes initial loading placeholder, supports quick-filter facets, filtered retry, smart alerts, analytics, and RU Slash shortcut", async () => {
+  const p = await popup({
+    targetId: "col-1",
+    receivers: [{ targetId: "col-1", label: "Design / Refs" }],
+    pending: 155,
+    failed: 2,
+    done: 1,
+    queueBytes: 1048576,
+    paused: false,
+    jobs: [
+      { id: "j1", sequence: 1, title: "Orig", status: "ready", captureMode: "original", size: 100, targetId: "col-1" },
+      { id: "j2", sequence: 2, title: "Snap", status: "ready", captureMode: "screen", size: 100, targetId: "" },
+      { id: "j3", sequence: 3, title: "Locked fail", status: "failed", captureMode: "original", error: "Коллекция заблокирована", size: 100, targetId: "col-1" },
+      { id: "j4", sequence: 4, title: "Net fail", status: "failed", captureMode: "original", error: "Источник недоступен: HTTP 403", size: 100, targetId: "col-1" },
+      { id: "j5", sequence: 5, title: "Done img", status: "done", captureMode: "resized", size: 100, targetId: "col-1" },
+    ],
+  });
+  try {
+    const d = p.w.document;
+    // Initial static placeholder "Загрузка очереди…" must be removed once jobs render
+    assert.equal(d.querySelectorAll("#jobs .empty").length, 0);
+    assert.equal(d.querySelectorAll("#jobs .job").length, 5);
+
+    // Smart capacity warning appears at >=150 pending
+    assert.equal(d.getElementById("smart-alert").hidden, false);
+    assert.equal(d.getElementById("smart-alert").dataset.tone, "warn");
+    assert.match(d.getElementById("smart-alert-text").textContent, /78%/);
+
+    // Queue analytics summary shows mode mix + success rate
+    assert.equal(d.getElementById("queue-analytics").hidden, false);
+    assert.match(d.getElementById("queue-analytics").textContent, /сним\. 1/);
+    assert.match(d.getElementById("queue-analytics").textContent, /успех 33%/);
+
+    // Facet chip click filters rows & scopes retry button to visible failures
+    const lockChip = d.querySelector("#facet-chips [data-facet='err:locked']");
+    assert.ok(lockChip);
+    lockChip.click();
+    assert.equal(d.querySelectorAll("#jobs .job").length, 1);
+    assert.equal(d.querySelector("#jobs .job").dataset.id, "j3");
+    assert.match(d.getElementById("retry-failed").textContent, /Повторить видимые \(1\)/);
+    d.getElementById("retry-failed").click();
+    await wait();
+    const batchReq = p.requests.findLast((r) => r.command === "batch");
+    assert.deepEqual(batchReq.data.ids, ["j3"]);
+
+    // Keyboard [ / ] cycles facets and 0 resets
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "0", code: "Digit0", bubbles: true }));
+    assert.equal(d.querySelectorAll("#jobs .job").length, 5);
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "]", code: "BracketRight", bubbles: true }));
+    assert.equal(d.querySelectorAll("#jobs .job").length, 3); // original
+
+    // Physical Slash key focuses search even under Russian layout (key: ".")
+    d.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: ".", code: "Slash", bubbles: true }));
+    assert.equal(d.activeElement, d.getElementById("search"));
+  } finally {
+    p.dom.window.close();
+  }
+});
+
+test("plugin appearance-only snapshot import preserves unsaved layout draft", () => {
+  const p = plugin();
+  try {
+    const d = p.w.document;
+    d.getElementById("layout-tab").click();
+    d.getElementById("columns").value = "6";
+    d.getElementById("columns").dispatchEvent(new p.w.Event("input"));
+    d.getElementById("appearance-tab").click();
+    d.getElementById("open-import-appearance").click();
+    d.getElementById("import-json").value = JSON.stringify({
+      schemaVersion: 1,
+      appearance: { theme: "dark", panelRadius: 4 },
+    });
+    d.getElementById("import-json").dispatchEvent(new p.w.Event("input"));
+    d.getElementById("import-apply").click();
+    const sent = p.sends.at(-1);
+    assert.equal(sent.type, "settings");
+    assert.equal(sent.scope, "appearance");
+    assert.equal("layout" in sent, false);
+    p.deliver({
+      type: "settings-saved",
+      scope: "appearance",
+      settings: {
+        version: 1,
+        layout: { columns: 4, width: 320, gap: 24, padding: 24, maxHeight: 480, radius: 8, captions: false },
+        appearance: sent.appearance,
+      },
+    });
+    d.getElementById("layout-tab").click();
+    assert.equal(d.getElementById("columns").value, "6", "unsaved layout draft must survive appearance import");
+  } finally {
+    p.dom.window.close();
+  }
+});

@@ -778,16 +778,18 @@
       const rect = swatchEl.getBoundingClientRect();
       const vw = win?.innerWidth || 340;
       const vh = win?.innerHeight || 520;
-      const pw = Math.min(256, vw - 16);
+      const pw = Math.min(256, Math.max(160, vw - 16));
       pop.style.width = pw + "px";
-      const ph = pop.offsetHeight || 220;
-      const left = clamp(rect.left, 8, vw - pw - 8);
+      pop.style.maxHeight = Math.max(120, vh - 16) + "px";
+      const ph = Math.min(pop.offsetHeight || 220, Math.max(120, vh - 16));
+      const left = clamp(rect.left, 8, Math.max(8, vw - pw - 8));
       const placeAbove =
         rect.bottom + ph + 8 > vh &&
         rect.top - ph - 8 > 8;
       const top = placeAbove ? rect.top - ph - 6 : rect.bottom + 6;
+      const maxTop = Math.max(8, vh - ph - 8);
       pop.style.left = Math.round(left) + "px";
-      pop.style.top = Math.round(clamp(top, 8, vh - ph - 8)) + "px";
+      pop.style.top = Math.round(clamp(top, 8, maxTop)) + "px";
     }
 
     function openPopover() {

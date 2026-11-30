@@ -5,6 +5,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Send to Figma</title>
+  <link rel="icon" href="icons/32.png">
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="popup.css">
 </head>
@@ -61,6 +62,7 @@
           <span data-icon="search" aria-hidden="true"></span>
           <input id="search" type="search" placeholder="Найти изображение ( / )" aria-label="Найти изображение" aria-keyshortcuts="/" autocomplete="off">
         </label>
+        <div id="facet-chips" class="facet-chips" role="group" aria-label="Быстрые фильтры по типу и ошибкам" hidden></div>
         <div class="row bulk-row">
           <button id="retry-failed" type="button" class="quiet small" hidden>Повторить ошибки</button>
           <span class="spacer"></span>
@@ -69,11 +71,17 @@
         </div>
       </div>
 
+      <div id="smart-alert" class="smart-alert" role="status" hidden>
+        <span id="smart-alert-text" class="smart-alert-text"></span>
+        <button id="smart-alert-action" type="button" class="quiet small" hidden></button>
+      </div>
+
       <div id="jobs" role="region" aria-label="Отправления"><div class="empty">Загрузка очереди…</div></div>
 
-      <div class="row tiny muted">
+      <div class="row tiny muted queue-summary">
         <span id="queue-caption">ПКМ по картинке → Отправить в Figma</span>
         <span class="spacer"></span>
+        <span id="queue-analytics" hidden></span>
         <span id="queue-size"></span>
       </div>
     </section>
@@ -220,6 +228,7 @@
           <div class="shortcut-item"><span>Пауза / продолжить очередь</span><kbd class="kbd-hint">Alt+Shift+P</kbd></div>
           <div class="shortcut-item"><span>Захват элемента под курсором</span><kbd class="kbd-hint">Alt + клик</kbd></div>
           <div class="shortcut-item"><span>Поиск и фильтры в окне</span><kbd class="kbd-hint">/ · 1–4</kbd></div>
+          <div class="shortcut-item"><span>Фильтры типа и сброс</span><kbd class="kbd-hint">[ ] · 0</kbd></div>
           <div class="shortcut-item"><span>Пауза / область / обновить</span><kbd class="kbd-hint">P · A · R</kbd></div>
           <div class="shortcut-item"><span>Навигация, повтор, отмена</span><kbd class="kbd-hint">↑↓ · Enter · Del</kbd></div>
         </div>

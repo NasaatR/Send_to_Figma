@@ -34,14 +34,60 @@ function assertStrictMonochrome(rgbString, label) {
   assert.equal(m[1], m[2], `${label} has non-achromatic R!=G: ${rgbString}`);
   assert.equal(m[2], m[3], `${label} has non-achromatic G!=B: ${rgbString}`);
 }
+function attachErrorTrackers(page) {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push("console.error: " + msg.text());
+  });
+  return errors;
+}
+async function assertNoOverflow(page, maxWidth, label) {
+  const info = await page.evaluate(() => {
+    const docEl = document.documentElement;
+    const main = document.querySelector("main");
+    const offenders = [];
+    for (const el of document.querySelectorAll("*")) {
+      if (el.offsetParent === null && getComputedStyle(el).position !== "fixed") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      if (r.right > window.innerWidth + 1 || r.left < -1) {
+        offenders.push({
+          tag: el.tagName,
+          id: el.id,
+          left: Math.round(r.left),
+          right: Math.round(r.right),
+        });
+      }
+    }
+    return {
+      docScrollW: docEl.scrollWidth,
+      mainScrollW: main ? main.scrollWidth : 0,
+      mainClientW: main ? main.clientWidth : 0,
+      offenders: offenders.slice(0, 5),
+    };
+  });
+  assert.ok(info.docScrollW <= maxWidth, `${label}: doc scrollWidth ${info.docScrollW} > ${maxWidth}`);
+  if (info.mainClientW > 0) {
+    assert.ok(
+      info.mainScrollW <= info.mainClientW,
+      `${label}: main scrollWidth ${info.mainScrollW} > ${info.mainClientW}`,
+    );
+  }
+  assert.deepEqual(info.offenders, [], `${label}: child elements protruded horizontally`);
+}
 const server = http.createServer((req, res) => {
   const pathname = decodeURIComponent(
       new URL(req.url, "http://localhost").pathname,
-    ),
-    file =
-      pathname === "/receiver.html"
-        ? path.join(release, "figma-plugin/ui.html")
-        : path.resolve(base, "." + pathname);
+    );
+  if (pathname === "/favicon.ico") {
+    res.writeHead(204).end();
+    return;
+  }
+  const file =
+    pathname === "/receiver.html"
+      ? path.join(release, "figma-plugin/ui.html")
+      : path.resolve(base, "." + pathname);
   if (
     file !== path.join(release, "figma-plugin/ui.html") &&
     !file.startsWith(base + path.sep)
@@ -138,8 +184,7 @@ const server = http.createServer((req, res) => {
       viewport: { width: 384, height: 600 },
       deviceScaleFactor: 1,
     });
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
+    const errors = attachErrorTrackers(page);
     const status = {
       version,
       paused: false,
@@ -163,6 +208,7 @@ const server = http.createServer((req, res) => {
           sequence: 4,
           title: "Текстуры / Северный фасад · длинное название_v02_final.png",
           status: "ready",
+          captureMode: "original",
           size: 100,
           width: 1600,
           height: 1000,
@@ -175,6 +221,7 @@ const server = http.createServer((req, res) => {
           sequence: 3,
           title: "Architectural reference",
           status: "failed",
+          captureMode: "original",
           error: "Коллекция заблокирована. Разблокируй её и повтори.",
           size: 100,
           width: 1200,
@@ -187,6 +234,7 @@ const server = http.createServer((req, res) => {
           sequence: 2,
           title: "Interface inspiration",
           status: "capturing",
+          captureMode: "screen",
           size: 0,
           targetId: "collection-demo",
         },
@@ -195,6 +243,7 @@ const server = http.createServer((req, res) => {
           sequence: 1,
           title: "Moodboard",
           status: "done",
+          captureMode: "resized",
           size: 100,
           width: 1200,
           height: 800,
@@ -206,6 +255,17 @@ const server = http.createServer((req, res) => {
     };
     await page.addInitScript(
       ({ state, preview, version }) => {
+        window.__copiedTexts = [];
+        const origExec = document.execCommand?.bind(document);
+        document.execCommand = (cmd) => {
+          if (cmd === "copy") {
+            const active = document.activeElement;
+            if (active && typeof active.value === "string")
+              window.__copiedTexts.push(active.value);
+            return true;
+          }
+          return origExec ? origExec(cmd) : false;
+        };
         window.chrome = {
           runtime: {
             id: "fixture",
@@ -239,11 +299,14 @@ const server = http.createServer((req, res) => {
     await page.goto(url + "/popup.html");
     await page.locator(".job").first().waitFor();
     await page.locator(".job-thumb img").first().waitFor();
+    assert.equal(await page.locator("#jobs .empty").count(), 0, "Stale loading placeholder remained");
     await page.screenshot({
       animations: "disabled",
       path: path.join(output, "popup-dark.png"),
     });
     assert.equal(await page.locator(".job").count(), 4);
+    assert.equal(await page.locator("#facet-chips").isVisible(), true);
+    assert.equal(await page.locator("#queue-analytics").isVisible(), true);
     const darkPalette = await page.evaluate(() => {
       const s = getComputedStyle(document.body),
         card = getComputedStyle(document.querySelector(".destination"));
@@ -253,19 +316,8 @@ const server = http.createServer((req, res) => {
     assertStrictMonochrome(darkPalette.color, "popup dark body text");
     assertStrictMonochrome(darkPalette.cardBg, "popup dark card bg");
     assertStrictMonochrome(darkPalette.cardBorder, "popup dark card border");
+    await assertNoOverflow(page, 384, "popup-dark-384");
 
-    assert.ok(
-      (await page.evaluate(() => document.documentElement.scrollWidth)) <= 384,
-      "Horizontal overflow",
-    );
-    assert.ok(
-      await page.evaluate(
-        () =>
-          document.querySelector("main").scrollWidth <=
-          document.querySelector("main").clientWidth,
-      ),
-      "Popup main has hidden horizontal overflow",
-    );
     await page.locator("#search").fill("северный");
     assert.equal(await page.locator(".job").count(), 1);
     await page.locator("#search").press("Escape");
@@ -275,6 +327,11 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.locator(".job").count(), 1);
     await page.keyboard.press("1");
     assert.equal(await page.locator(".job").count(), 4);
+    // Quick-filter facet chips & keyboard shortcuts ([ / ] / 0)
+    await page.locator("#facet-chips [data-facet='screen']").click();
+    assert.equal(await page.locator(".job").count(), 1);
+    await page.keyboard.press("Digit0");
+    assert.equal(await page.locator(".job").count(), 4);
     await page.locator("#pause-queue").click();
     await page
       .getByRole("button", { name: "Продолжить очередь", exact: true })
@@ -282,6 +339,7 @@ const server = http.createServer((req, res) => {
     await page.locator("[data-filter=active]").click();
     await page.locator("#cancel-waiting").click();
     await page.locator("#confirm-dialog").waitFor();
+    await assertNoOverflow(page, 384, "popup-confirm-dialog");
     await page.screenshot({
       animations: "disabled",
       path: path.join(output, "confirm-dark.png"),
@@ -289,7 +347,7 @@ const server = http.createServer((req, res) => {
     await page.locator("#confirm-dialog").press("Escape");
     assert.equal(await page.locator("#confirm-dialog").isVisible(), false);
 
-    // Settings tab: dark screenshot, color popover bounds + monochrome, double-click slider reset, light screenshot, 320px reflow
+    // Settings tab: dark screenshot, color popover bounds + monochrome, double-click slider reset, Copy/Paste JSON, light screenshot, 320/390/780 bounds
     await page.locator("#settings-tab").click();
     await page.screenshot({
       animations: "disabled",
@@ -299,6 +357,10 @@ const server = http.createServer((req, res) => {
     await page.locator(".color-popover").waitFor();
     const popBox = await page.locator(".color-popover").boundingBox();
     assert.ok(popBox && popBox.x >= 0 && popBox.x + popBox.width <= 384 && popBox.y >= 0 && popBox.y + popBox.height <= 600, "Color popover clipped outside popup");
+    const hslClipped = await page.evaluate(() =>
+      [...document.querySelectorAll(".hsl-row > *")].some((el) => el.scrollWidth > el.clientWidth + 1),
+    );
+    assert.equal(hslClipped, false, "Color popover HSL row label/value clipped");
     const popBg = await page.evaluate(() => getComputedStyle(document.querySelector(".color-popover")).backgroundColor);
     assertStrictMonochrome(popBg, "color popover dark bg");
     await page.screenshot({
@@ -326,7 +388,10 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.locator("#popupWidth").inputValue(), "390");
     assert.equal(await page.locator("#popupWidth").getAttribute("aria-invalid"), "false");
 
-    // Import dialog pre-flight diff & 0/false application
+    // Copy Settings JSON -> Paste round-trip + pre-flight diff & 0/false application
+    await page.locator("#copy-settings").click();
+    const copiedSnap = await page.evaluate(() => window.__copiedTexts.at(-1) || "");
+    assert.equal(JSON.parse(copiedSnap).preferences.popupWidth, 390);
     await page.locator("#open-import-settings").click();
     await page.locator("#import-json").fill(
       JSON.stringify({
@@ -348,26 +413,29 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
     const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     assertStrictMonochrome(lightBg, "popup light body bg");
+    await page.setViewportSize({ width: 390, height: 600 });
+    await assertNoOverflow(page, 390, "popup-light-390");
+    await page.setViewportSize({ width: 780, height: 600 });
+    await page.locator("#popupWidth").fill("780");
+    await assertNoOverflow(page, 780, "popup-light-780");
 
-    // Extreme narrow 320px + 160% uiScale + comfortable density WCAG reflow check
+    // Extreme narrow 320px + 160% uiScale + comfortable density WCAG reflow check (Light & Dark + open popover + open import dialog)
     await page.setViewportSize({ width: 320, height: 600 });
     await page.locator("#popupWidth").fill("320");
     await page.locator("#uiScale").fill("160");
     await page.locator("#density-group [data-value='comfortable']").click();
-    assert.ok(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= 320,
-      ),
-      "Popup 320px + 160% scale reflow failed",
-    );
-    assert.ok(
-      await page.evaluate(
-        () =>
-          document.querySelector("main").scrollWidth <=
-          document.querySelector("main").clientWidth,
-      ),
-      "Popup main overflowed at 320px + 160% scale",
-    );
+    await assertNoOverflow(page, 320, "popup-light-320-160");
+    await page.locator("#accentColor-swatch").click();
+    await page.locator(".color-popover").waitFor();
+    await assertNoOverflow(page, 320, "popup-light-320-160-popover");
+    await page.keyboard.press("Escape");
+    await page.locator("#open-import-settings").click();
+    await page.locator("#import-json").fill(copiedSnap);
+    await page.locator("#import-status .diff-list").waitFor();
+    await assertNoOverflow(page, 320, "popup-light-320-160-import");
+    await page.locator("#import-cancel").click();
+    await page.locator("#queue-tab").click();
+    await assertNoOverflow(page, 320, "popup-light-320-160-queue");
     assert.deepEqual(errors, []);
     await page.close();
 
@@ -391,9 +459,19 @@ const server = http.createServer((req, res) => {
       appearance: { theme: "dark", density: "compact", uiScale: 100, panelRadius: 8, accentColor: "auto", reduceMotion: false },
       pairingToken: "",
     };
-    const receiverErrors = [];
-    receiver.on("pageerror", (e) => receiverErrors.push(e.message));
+    const receiverErrors = attachErrorTrackers(receiver);
     await receiver.addInitScript((settings) => {
+      window.__copiedTexts = [];
+      const origExec = document.execCommand?.bind(document);
+      document.execCommand = (cmd) => {
+        if (cmd === "copy") {
+          const active = document.activeElement;
+          if (active && typeof active.value === "string")
+            window.__copiedTexts.push(active.value);
+          return true;
+        }
+        return origExec ? origExec(cmd) : false;
+      };
       window.postMessage = (message) => {
         if (message.pluginMessage?.type === "init")
           setTimeout(
@@ -421,6 +499,7 @@ const server = http.createServer((req, res) => {
         document.getElementById("connection-text").textContent ===
         "Готово к подключению",
     );
+    await assertNoOverflow(receiver, 340, "receiver-dark-start");
     await receiver.screenshot({
       animations: "disabled",
       path: path.join(output, "receiver-start.png"),
@@ -440,11 +519,17 @@ const server = http.createServer((req, res) => {
     await receiver.locator("#gap-range").dblclick();
     assert.equal(await receiver.locator("#gap").inputValue(), "24");
     await receiver.evaluate(() => { document.querySelector("main").scrollTop = 0; });
+    await assertNoOverflow(receiver, 340, "receiver-dark-layout");
     await receiver.screenshot({
       animations: "disabled",
       path: path.join(output, "receiver-layout.png"),
     });
+    await receiver.locator("#copy-layout-settings").click();
+    const copiedReceiverSnap = await receiver.evaluate(() => window.__copiedTexts.at(-1) || "");
+    assert.equal(JSON.parse(copiedReceiverSnap).layout.columns, 6);
+
     await receiver.locator("#appearance-tab").click();
+    await assertNoOverflow(receiver, 340, "receiver-dark-appearance");
     await receiver.screenshot({
       animations: "disabled",
       path: path.join(output, "receiver-appearance.png"),
@@ -455,10 +540,7 @@ const server = http.createServer((req, res) => {
     await receiver.locator("#hud-bar").waitFor();
     await receiver.setViewportSize({ width: 340, height: 122 });
     assert.equal(await receiver.locator("html").getAttribute("data-compact"), "true");
-    assert.ok(
-      await receiver.evaluate(() => document.documentElement.scrollWidth <= 340),
-      "Receiver HUD horizontal overflow",
-    );
+    await assertNoOverflow(receiver, 340, "receiver-dark-hud");
     await receiver.screenshot({
       animations: "disabled",
       path: path.join(output, "receiver-hud.png"),
@@ -467,11 +549,6 @@ const server = http.createServer((req, res) => {
     assert.equal(await receiver.locator("html").getAttribute("data-compact"), "false");
     await receiver.setViewportSize({ width: 340, height: 520 });
 
-    assert.ok(
-      await receiver.evaluate(
-        () => document.documentElement.scrollWidth <= 340,
-      ),
-    );
     // Target size minimum >= 24x24 CSS px & extreme 160% HUD reflow check
     const minTargetsOk = await receiver.evaluate(() => {
       const checks = [
@@ -489,6 +566,11 @@ const server = http.createServer((req, res) => {
     assert.equal(minTargetsOk, true, "Interactive control target below 24x24 CSS px");
 
     await receiver.locator("#appearance-tab").click();
+    await receiver.locator("#theme-group [data-value='light']").click();
+    assertStrictMonochrome(
+      await receiver.evaluate(() => getComputedStyle(document.body).backgroundColor),
+      "receiver light body bg",
+    );
     await receiver.locator("#uiScale").fill("160");
     await receiver.locator("#density-group [data-value='comfortable']").click();
     await receiver.locator("#toggle-compact").click();
@@ -504,63 +586,70 @@ const server = http.createServer((req, res) => {
       "Receiver HUD overflowed at 160% uiScale",
     );
     await receiver.keyboard.press("Alt+KeyM");
+
+    // Short 256px reflow height color popover clamping check
+    await receiver.setViewportSize({ width: 320, height: 256 });
+    await receiver.locator("#accentColor-swatch").click();
+    await receiver.locator(".color-popover").waitFor();
+    const shortPop = await receiver.locator(".color-popover").boundingBox();
+    assert.ok(shortPop && shortPop.y >= 0 && shortPop.y + shortPop.height <= 256 && shortPop.x >= 0 && shortPop.x + shortPop.width <= 320, "Short 256px receiver color popover out of bounds");
+    await receiver.keyboard.press("Escape");
+
     await receiver.locator("#uiScale").fill("100");
     await receiver.locator("#density-group [data-value='compact']").click();
-
     await receiver.setViewportSize({ width: 320, height: 520 });
-    assert.ok(
-      await receiver.evaluate(
-        () => document.documentElement.scrollWidth <= 320,
-      ),
-      "Receiver 320px reflow failed",
-    );
+    await assertNoOverflow(receiver, 320, "receiver-light-320");
+    await receiver.setViewportSize({ width: 390, height: 520 });
+    await assertNoOverflow(receiver, 390, "receiver-light-390");
     assert.deepEqual(receiverErrors, []);
     await receiver.close();
 
-    // Setup / onboarding page check (monochrome + 320px WCAG reflow)
-    const setupPage = await browser.newPage({ viewport: { width: 320, height: 640 } });
-    const setupErrors = [];
-    setupPage.on("pageerror", (e) => setupErrors.push(e.message));
-    await setupPage.addInitScript(() => {
-      window.chrome = {
-        runtime: {
-          id: "fixture",
-          getManifest: () => ({ version: "fixture" }),
-          sendMessage: async (m) => {
-            if (m.command === "status") {
-              return {
-                ok: true,
-                data: {
-                  version: "fixture",
-                  targetId: "c1",
-                  receivers: [{ targetId: "c1", label: "Studio / Refs" }],
-                  jobs: [],
-                  pairingToken: "a".repeat(64),
-                },
-              };
-            }
-            if (m.command === "installation") {
-              return { ok: true, data: { pluginPath: "C:\\App\\figma-plugin\\manifest.json" } };
-            }
-            return { ok: true, data: {} };
+    // Setup / onboarding page check (Dark & Light + 320px / 390px / 1440px)
+    for (const theme of ["dark", "light"]) {
+      const setupPage = await browser.newPage({ viewport: { width: 320, height: 640 } });
+      const setupErrors = attachErrorTrackers(setupPage);
+      await setupPage.addInitScript((theme) => {
+        window.chrome = {
+          runtime: {
+            id: "fixture",
+            getManifest: () => ({ version: "fixture" }),
+            sendMessage: async (m) => {
+              if (m.command === "status") {
+                return {
+                  ok: true,
+                  data: {
+                    version: "fixture",
+                    targetId: "c1",
+                    receivers: [{ targetId: "c1", label: "Studio / Refs" }],
+                    jobs: [],
+                    pairingToken: "a".repeat(64),
+                  },
+                };
+              }
+              if (m.command === "installation") {
+                return { ok: true, data: { pluginPath: "C:\\App\\figma-plugin\\manifest.json" } };
+              }
+              return { ok: true, data: {} };
+            },
           },
-        },
-        storage: { local: { get: async () => ({ appearance: { theme: "dark" } }) } },
-      };
-    });
-    await setupPage.goto(url + "/setup.html");
-    await setupPage.locator("#plugin-path").waitFor();
-    const setupBg = await setupPage.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    assertStrictMonochrome(setupBg, "setup dark body bg");
-    assert.ok(
-      await setupPage.evaluate(() => document.documentElement.scrollWidth <= 320),
-      "Setup page 320px reflow failed",
-    );
-    assert.deepEqual(setupErrors, []);
-    await setupPage.close();
+          storage: { local: { get: async () => ({ appearance: { theme } }) } },
+        };
+      }, theme);
+      await setupPage.goto(url + "/setup.html");
+      await setupPage.locator("#plugin-path").waitFor();
+      const setupBg = await setupPage.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      assertStrictMonochrome(setupBg, `setup ${theme} body bg`);
+      await assertNoOverflow(setupPage, 320, `setup-${theme}-320`);
+      await setupPage.setViewportSize({ width: 390, height: 844 });
+      await assertNoOverflow(setupPage, 390, `setup-${theme}-390`);
+      await setupPage.setViewportSize({ width: 1440, height: 900 });
+      await assertNoOverflow(setupPage, 1440, `setup-${theme}-1440`);
+      assert.deepEqual(setupErrors, []);
+      await setupPage.close();
+    }
 
     console.log(
-      "Chromium UI smoke passed: strict R=G=B monochrome across popup/receiver/setup, WCAG 24x24 target sizes, light/dark panels, color popover formats + focus return, off-step exact integers, import pre-flight diff, slider dblclick reset, 320px + 160% scale reflow, compact HUD mode, queue shortcuts, search, pause, modal Escape, layout preset; original PNG and crop decoded by actual Chromium.",
+      "Chromium UI smoke passed: zero console/page errors, zero overflow across Dark/Light & 320/390/780/1440 + 256px short viewports, strict R=G=B monochrome, WCAG 24x24 target sizes, color popover clamping + HSL + focus return, Copy/Paste Settings JSON, facet chips & analytics, slider dblclick reset, compact HUD, queue shortcuts, search, pause, modal Escape, layout preset; original PNG and crop decoded by actual Chromium.",
     );
   } finally {
     await browser?.close();

@@ -253,6 +253,11 @@ test("color control Escape reverts uncommitted valid preview and popover focuses
     assert.equal(col.getFormat(), "rgb");
     d.getElementById("sw").click();
     assert.equal(d.activeElement.dataset.value, "rgb");
+    // Short viewport clamping never places popover above top edge (top >= 8px)
+    dom.window.innerHeight = 180;
+    dom.window.dispatchEvent(new dom.window.Event("resize"));
+    const pop = d.querySelector(".color-popover");
+    assert.ok(parseInt(pop.style.top, 10) >= 8, "popover top must stay >= 8px on short viewports");
     col.close();
   } finally {
     dom.window.close();
