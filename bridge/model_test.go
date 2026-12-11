@@ -220,3 +220,36 @@ func TestMissingPayloadDoesNotBlockLaterImages(t *testing.T) {
 		t.Fatal("Missing image not actionable")
 	}
 }
+
+func TestFailedWriteRollsBackOmitEmptyFields(t *testing.T) {
+	dir := t.TempDir()
+	s, e := OpenStore(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	reserve(t, s, "request-rollback")
+	qpath := filepath.Join(dir, "queue.json")
+	if e = os.Remove(qpath); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Mkdir(qpath, 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.Pause(true); e == nil {
+		t.Fatal("Pause succeeded despite unwritable queue.json")
+	}
+	if s.Snapshot().Paused {
+		t.Fatal("failed Pause leaked omitempty Paused=true after rollback")
+	}
+	if e = s.Fail("request-rollback", "simulated failure"); e == nil {
+		t.Fatal("Fail succeeded despite unwritable queue.json")
+	}
+	got := s.Snapshot()
+	if len(got.Jobs) != 1 || got.Jobs[0].Status != "capturing" || got.Jobs[0].Error != "" {
+		t.Fatalf("failed Fail leaked omitempty Error after rollback: %+v", got.Jobs)
+	}
+	os.Remove(qpath)
+	if e = s.Pause(true); e != nil || !s.Snapshot().Paused {
+		t.Fatalf("store did not recover after queue.json became writable: %v", e)
+	}
+}

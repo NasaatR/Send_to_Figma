@@ -11,11 +11,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
+
+const maxReceiverConnections = 32
 
 var version = "development"
 
@@ -65,13 +68,15 @@ func (r *receiver) ping() error {
 }
 
 type Server struct {
-	store     *Store
-	config    Config
-	mu        sync.Mutex
-	receivers map[string]*receiver
-	stop      chan struct{}
-	once      sync.Once
-	workers   sync.WaitGroup
+	store       *Store
+	config      Config
+	mu          sync.Mutex
+	receivers   map[string]*receiver
+	activeConns int
+	closed      bool
+	stop        chan struct{}
+	once        sync.Once
+	workers     sync.WaitGroup
 }
 
 func NewServer(store *Store, c Config) *Server {
@@ -94,8 +99,9 @@ func NewServer(store *Store, c Config) *Server {
 }
 func (s *Server) Close() {
 	s.once.Do(func() {
-		close(s.stop)
 		s.mu.Lock()
+		s.closed = true
+		close(s.stop)
 		for _, r := range s.receivers {
 			r.close()
 		}
@@ -130,9 +136,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/rpc", s.rpc)
 	mux.HandleFunc("/receiver", s.receive)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := r.Host
+		host := strings.ToLower(r.Host)
 		if h, _, e := net.SplitHostPort(host); e == nil {
 			host = h
+		} else if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+			host = host[1 : len(host)-1]
 		}
 		if host != "127.0.0.1" && host != "localhost" && host != "::1" {
 			http.Error(w, "Invalid host", 403)
@@ -153,7 +161,7 @@ func (s *Server) rpc(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", 405)
 		return
 	}
-	if r.Header.Get("Origin") != "" || !tokenEqual(r.Header.Get("Authorization"), "Bearer "+s.config.NativeToken) {
+	if r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Site") != "" || !tokenEqual(r.Header.Get("Authorization"), "Bearer "+s.config.NativeToken) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
@@ -295,6 +303,24 @@ func (s *Server) Handle(req Request) Reply {
 }
 func (s *Server) receiverStatus() Status { return s.store.Summary() }
 func (s *Server) receive(w http.ResponseWriter, req *http.Request) {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		http.Error(w, "Server closing", http.StatusServiceUnavailable)
+		return
+	}
+	if s.activeConns >= maxReceiverConnections {
+		s.mu.Unlock()
+		http.Error(w, "Too many receiver connections", http.StatusTooManyRequests)
+		return
+	}
+	s.activeConns++
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.activeConns--
+		s.mu.Unlock()
+	}()
 	up := websocket.Upgrader{ReadBufferSize: 4096, WriteBufferSize: 65536, CheckOrigin: func(r *http.Request) bool {
 		o := r.Header.Get("Origin")
 		return o == "null" || o == "https://www.figma.com" || o == "https://figma.com"
@@ -307,12 +333,18 @@ func (s *Server) receive(w http.ResponseWriter, req *http.Request) {
 	c.SetReadDeadline(time.Now().Add(7 * time.Second))
 	var hello receiverMessage
 	if e = c.ReadJSON(&hello); e != nil || hello.Type != "hello" || !tokenEqual(hello.Token, s.config.PairingToken) || !validID.MatchString(hello.TargetID) || (hello.InstanceID != "" && !validID.MatchString(hello.InstanceID)) {
+		c.SetWriteDeadline(time.Now().Add(3 * time.Second))
 		c.WriteJSON(map[string]string{"type": "error", "error": "Код подключения неверен. Скопируйте его из расширения"})
 		c.Close()
 		return
 	}
 	r := &receiver{instanceID: hello.InstanceID, info: ReceiverInfo{TargetID: hello.TargetID, Label: cleanText(hello.Label, 240), Connected: true}, conn: c, stop: make(chan struct{}), acks: make(chan receiverMessage, 8)}
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		r.close()
+		return
+	}
 	old := s.receivers[hello.TargetID]
 	if old != nil && (hello.InstanceID == "" || old.instanceID != hello.InstanceID) {
 		s.mu.Unlock()
@@ -355,7 +387,13 @@ func (s *Server) receive(w http.ResponseWriter, req *http.Request) {
 	if e = r.write(map[string]any{"type": "connected", "targetId": hello.TargetID, "status": s.receiverStatus()}); e != nil {
 		return
 	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
 	s.workers.Add(1)
+	s.mu.Unlock()
 	go func() { defer s.workers.Done(); s.dispatch(r) }()
 	for {
 		var m receiverMessage

@@ -206,9 +206,12 @@ func runNative(base string, c Config, dir string, port int) error {
 		}
 		var req Request
 		if e = json.Unmarshal(b, &req); e != nil {
-			WriteNative(os.Stdout, Reply{OK: false, Error: "Некорректное сообщение расширения"})
+			if we := WriteNative(os.Stdout, Reply{OK: false, Error: "Некорректное сообщение расширения"}); we != nil {
+				return we
+			}
 			continue
 		}
+		reqID := cleanText(req.RequestID, 100)
 		httpReq, e := http.NewRequest("POST", base+"/rpc", bytes.NewReader(b))
 		if e != nil {
 			return e
@@ -230,14 +233,16 @@ func runNative(base string, c Config, dir string, port int) error {
 			}
 		}
 		if e != nil {
-			WriteNative(os.Stdout, Reply{RequestID: req.RequestID, Error: "Помощник временно недоступен. Откройте расширение и проверьте очередь перед повтором: " + cleanText(e.Error(), 200)})
+			if we := WriteNative(os.Stdout, Reply{RequestID: reqID, Error: "Помощник временно недоступен. Откройте расширение и проверьте очередь перед повтором: " + cleanText(e.Error(), 200)}); we != nil {
+				return we
+			}
 			continue
 		}
 		var out Reply
 		if res.StatusCode != 200 {
-			out = Reply{RequestID: req.RequestID, Error: "Помощник отклонил запрос. Перезапустите браузер после переустановки"}
+			out = Reply{RequestID: reqID, Error: "Помощник отклонил запрос. Перезапустите браузер после переустановки"}
 		} else if e = json.NewDecoder(io.LimitReader(res.Body, 1024*1024)).Decode(&out); e != nil {
-			out = Reply{RequestID: req.RequestID, Error: "Некорректный ответ помощника"}
+			out = Reply{RequestID: reqID, Error: "Некорректный ответ помощника"}
 		}
 		res.Body.Close()
 		if e = WriteNative(os.Stdout, out); e != nil {
