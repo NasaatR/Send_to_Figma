@@ -501,7 +501,7 @@ chrome.alarms.onAlarm.addListener((a) => {
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (sender.id !== chrome.runtime.id || !m || m.destination === "offscreen")
     return;
-  if (m.type === "context-target" && sender.tab) {
+  if (m.type === "context-target" && typeof sender.tab?.id === "number") {
     chrome.storage.session
       .set({
         ["context-" + sender.tab.id]: {

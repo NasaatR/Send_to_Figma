@@ -194,13 +194,22 @@ func (s *Store) persist() error {
 	return atomicWrite(filepath.Join(s.dir, "queue.json"), b)
 }
 func (s *Store) transaction(fn func() error) error {
-	before, _ := json.Marshal(s.state)
+	before, e := json.Marshal(s.state)
+	if e != nil {
+		return e
+	}
+	restore := func() {
+		var prev queueState
+		if json.Unmarshal(before, &prev) == nil {
+			s.state = prev
+		}
+	}
 	if e := fn(); e != nil {
-		json.Unmarshal(before, &s.state)
+		restore()
 		return e
 	}
 	if e := s.persist(); e != nil {
-		json.Unmarshal(before, &s.state)
+		restore()
 		return fmt.Errorf("Не удалось сохранить очередь: %w", e)
 	}
 	return nil

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -233,5 +234,106 @@ func TestOfflineDefaultMovesOnlyFutureCapturesAndActiveDefaultIsPreserved(t *tes
 	readMessage(t, second, "connected")
 	if s.store.Summary().TargetID != "collection-current" {
 		t.Fatal("Second receiver stole an active destination")
+	}
+}
+
+func TestRPCRejectsSecFetchSiteAndValidatesLoopbackHost(t *testing.T) {
+	_, h := testServer(t)
+	body := []byte(`{"requestId":"r1","type":"status","data":{}}`)
+	req, _ := http.NewRequest("POST", h.URL+"/rpc", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+strings.Repeat("a", 64))
+	req.Header.Set("Sec-Fetch-Site", "same-site")
+	r, e := http.DefaultClient.Do(req)
+	if e != nil {
+		t.Fatal(e)
+	}
+	r.Body.Close()
+	if r.StatusCode != 401 {
+		t.Fatalf("RPC with Sec-Fetch-Site expected 401, got %d", r.StatusCode)
+	}
+
+	req, _ = http.NewRequest("GET", h.URL+"/health", nil)
+	req.Host = "evil.example:47821"
+	r, e = http.DefaultClient.Do(req)
+	if e != nil {
+		t.Fatal(e)
+	}
+	r.Body.Close()
+	if r.StatusCode != 403 {
+		t.Fatalf("non-loopback Host expected 403, got %d", r.StatusCode)
+	}
+
+	for _, allowedHost := range []string{"LOCALHOST:47821", "[::1]"} {
+		req, _ = http.NewRequest("GET", h.URL+"/health", nil)
+		req.Host = allowedHost
+		r, e = http.DefaultClient.Do(req)
+		if e != nil {
+			t.Fatal(e)
+		}
+		r.Body.Close()
+		if r.StatusCode != 200 {
+			t.Fatalf("allowed Host %q expected 200, got %d", allowedHost, r.StatusCode)
+		}
+	}
+}
+
+func TestCloseAndConcurrentReceiversDoNotRaceWaitGroup(t *testing.T) {
+	token := strings.Repeat("b", 64)
+	for round := 0; round < 6; round++ {
+		store, e := OpenStore(t.TempDir())
+		if e != nil {
+			t.Fatal(e)
+		}
+		s := NewServer(store, Config{NativeToken: strings.Repeat("a", 64), PairingToken: token})
+		h := httptest.NewServer(s.Handler())
+		var wg sync.WaitGroup
+		for i := 0; i < 6; i++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				headers := http.Header{"Origin": []string{"null"}}
+				c, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(h.URL, "http")+"/receiver", headers)
+				if err != nil {
+					return
+				}
+				defer c.Close()
+				_ = c.WriteJSON(map[string]any{"type": "hello", "token": token, "targetId": fmt.Sprintf("collection-race-%d", idx), "label": "Race"})
+				c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+				var m map[string]any
+				_ = c.ReadJSON(&m)
+			}(i)
+		}
+		time.Sleep(5 * time.Millisecond)
+		s.Close()
+		wg.Wait()
+		h.Close()
+	}
+}
+
+func TestReceiverConnectionCapRejectsExcess(t *testing.T) {
+	_, h := testServer(t)
+	token := strings.Repeat("b", 64)
+	conns := make([]*websocket.Conn, 0, maxReceiverConnections)
+	defer func() {
+		for _, c := range conns {
+			c.Close()
+		}
+	}()
+	for i := 0; i < maxReceiverConnections; i++ {
+		c := connectReceiver(t, h, token, fmt.Sprintf("collection-cap-%02d", i))
+		readMessage(t, c, "connected")
+		conns = append(conns, c)
+	}
+	headers := http.Header{"Origin": []string{"null"}}
+	extra, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(h.URL, "http")+"/receiver", headers)
+	if extra != nil {
+		extra.Close()
+	}
+	if err == nil || resp == nil || resp.StatusCode != http.StatusTooManyRequests {
+		code := 0
+		if resp != nil {
+			code = resp.StatusCode
+		}
+		t.Fatalf("expected 429 above receiver cap, got err=%v status=%d", err, code)
 	}
 }
